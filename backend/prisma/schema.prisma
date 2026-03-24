@@ -1,0 +1,357 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── ENUMS ────────────────────────────────────────────────────────────────────
+
+enum UserRole {
+  ADMIN
+  AGENT
+  TRAITEUR
+}
+
+enum WalletType {
+  ESPECE_USD
+  ESPECE_EUR
+  ESPECE_CAD
+  EUR_VIREMENT
+  REDOTPAY
+  BINANCE
+}
+
+enum TransactionType {
+  ACHAT          // client achète des devises (paie en DZD, reçoit devise)
+  VENTE          // client vend des devises (paie devise, reçoit DZD)
+  TRANSFERT_INTERNE   // compte à compte même plateforme
+  TRANSFERT_RESEAU    // envoi via réseau (ex: USDT BEP20)
+  ESPECE_DEPOT        // dépôt espèces
+  ESPECE_RETRAIT      // retrait espèces
+}
+
+enum TransactionStatus {
+  PENDING           // en attente de traitement
+  PAID_PROCESSING   // payé, en cours de traitement
+  PARTIAL           // paiement partiel
+  COMPLETED         // soldé
+  CANCELLED         // annulé
+}
+
+enum PaymentStatus {
+  PENDING
+  PARTIAL
+  PAID
+}
+
+enum TokenStatus {
+  GENERATED  // QR généré, pas encore scanné
+  LOCKED     // scanné et verrouillé sur un device
+  CONSUMED   // transaction terminée
+  EXPIRED    // TTL dépassé
+}
+
+enum OrderStatus {
+  PENDING    // en attente d'un traiteur
+  ASSIGNED   // assigné à un traiteur
+  PROCESSING // en cours de traitement
+  COMPLETED  // validé
+  REJECTED   // rejeté
+}
+
+enum NetworkType {
+  INTERNAL   // plateforme à plateforme (Binance→Binance, Redotpay→Redotpay)
+  BEP20      // USDT via réseau BSC BEP20
+  TRC20      // USDT via réseau TRON TRC20
+}
+
+// ─── UTILISATEURS (STAFF) ─────────────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         UserRole @default(AGENT)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  refreshTokens    RefreshToken[]
+  transactionsCreated Transaction[] @relation("CreatedBy")
+  ordersAssigned   Order[]        @relation("AssignedTo")
+  ordersCreated    Order[]        @relation("OrderCreatedBy")
+  ratesCustom      ClientRate[]
+  auditLogs        AuditLog[]
+  exchangeRatesSet ExchangeRate[]
+  tokensGenerated  TransactionToken[] @relation("TokenCreatedBy")
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id          String   @id @default(cuid())
+  token       String   @unique
+  userId      String   @map("user_id")
+  expiresAt   DateTime @map("expires_at")
+  revokedAt   DateTime? @map("revoked_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
+
+// ─── PORTEFEUILLES & COMPTES ──────────────────────────────────────────────────
+
+model Wallet {
+  id          String     @id @default(cuid())
+  type        WalletType @unique
+  label       String     // "Espèce USD", "Binance", etc.
+  currency    String     // USD, EUR, CAD, USDT
+  isActive    Boolean    @default(true) @map("is_active")
+  createdAt   DateTime   @default(now()) @map("created_at")
+
+  accounts Account[]
+
+  @@map("wallets")
+}
+
+model Account {
+  id          String   @id @default(cuid())
+  walletId    String   @map("wallet_id")
+  label       String   // nom du compte (ex: "Binance Principal", "Cash Caisse 1")
+  identifier  String?  // adresse, email, numéro de compte selon la plateforme
+  balanceDzd  Decimal  @default(0) @db.Decimal(20, 8) @map("balance_dzd")
+  // Solde dans la devise native du wallet
+  balanceNative Decimal @default(0) @db.Decimal(20, 8) @map("balance_native")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  wallet              Wallet        @relation(fields: [walletId], references: [id])
+  transactionsFrom    Transaction[] @relation("FromAccount")
+  transactionsTo      Transaction[] @relation("ToAccount")
+
+  @@map("accounts")
+}
+
+// ─── TAUX DE CHANGE ───────────────────────────────────────────────────────────
+
+model ExchangeRate {
+  id          String   @id @default(cuid())
+  currency    String   // USD, EUR, CAD, USDT
+  // Taux d'achat et de vente en DZD
+  buyRate     Decimal  @db.Decimal(20, 8) @map("buy_rate")   // on achète la devise au client
+  sellRate    Decimal  @db.Decimal(20, 8) @map("sell_rate")  // on vend la devise au client
+  validDate   DateTime @map("valid_date") @db.Date
+  setById     String   @map("set_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  setBy User @relation(fields: [setById], references: [id])
+
+  @@unique([currency, validDate])
+  @@map("exchange_rates")
+}
+
+// Taux personnalisé par client (prioritaire sur le taux du jour)
+model ClientRate {
+  id          String   @id @default(cuid())
+  clientId    String   @map("client_id")
+  currency    String
+  buyRate     Decimal? @db.Decimal(20, 8) @map("buy_rate")
+  sellRate    Decimal? @db.Decimal(20, 8) @map("sell_rate")
+  note        String?  // motif de la remise
+  setById     String   @map("set_by_id")
+  validUntil  DateTime? @map("valid_until")  // null = illimité
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  client Client @relation(fields: [clientId], references: [id])
+  setBy  User   @relation(fields: [setById], references: [id])
+
+  @@map("client_rates")
+}
+
+// ─── CLIENTS (CRM) ────────────────────────────────────────────────────────────
+
+model Client {
+  id              String   @id @default(cuid())
+  fullName        String   @map("full_name")
+  phone           String?  @unique
+  email           String?  @unique
+  idNumber        String?  @map("id_number")   // numéro CNI/passeport
+  idType          String?  @map("id_type")     // CNI, PASSEPORT, etc.
+  address         String?
+  notes           String?
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  transactions  Transaction[]
+  balances      ClientBalance[]
+  customRates   ClientRate[]
+  orders        Order[]
+
+  @@map("clients")
+}
+
+// Solde courant par devise pour chaque client (dette / créance)
+model ClientBalance {
+  id          String   @id @default(cuid())
+  clientId    String   @map("client_id")
+  currency    String   // DZD, USD, EUR, USDT...
+  // Positif = le client nous doit | Négatif = on doit au client
+  balance     Decimal  @default(0) @db.Decimal(20, 8)
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  client Client @relation(fields: [clientId], references: [id])
+
+  @@unique([clientId, currency])
+  @@map("client_balances")
+}
+
+// ─── TRANSACTIONS ─────────────────────────────────────────────────────────────
+
+model Transaction {
+  id              String            @id @default(cuid())
+  reference       String            @unique // ex: TXN-20250324-001
+  type            TransactionType
+  status          TransactionStatus @default(PENDING)
+
+  // Parties prenantes
+  clientId        String?   @map("client_id")
+  fromAccountId   String?   @map("from_account_id")
+  toAccountId     String?   @map("to_account_id")
+  createdById     String    @map("created_by_id")
+
+  // Montants (JAMAIS de float — toujours NUMERIC)
+  amountNative    Decimal   @db.Decimal(20, 8) @map("amount_native")  // montant en devise native
+  currency        String    // USD, EUR, USDT...
+  rateApplied     Decimal   @db.Decimal(20, 8) @map("rate_applied")   // taux appliqué au moment T
+  amountDzd       Decimal   @db.Decimal(20, 8) @map("amount_dzd")     // équivalent DZD
+  feeDzd          Decimal   @default(0) @db.Decimal(20, 8) @map("fee_dzd")
+
+  // Paiement
+  amountPaid      Decimal   @default(0) @db.Decimal(20, 8) @map("amount_paid")    // déjà payé en DZD
+  amountRemaining Decimal   @db.Decimal(20, 8) @map("amount_remaining")           // reste à payer
+
+  // Réseau (pour transferts)
+  network         NetworkType? // INTERNAL ou BEP20
+  recipientAddress String?  @map("recipient_address") // adresse destinataire si réseau
+  proofImageUrl   String?  @map("proof_image_url")    // preuve Telegram/upload
+
+  notes           String?
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  client      Client?   @relation(fields: [clientId], references: [id])
+  fromAccount Account?  @relation("FromAccount", fields: [fromAccountId], references: [id])
+  toAccount   Account?  @relation("ToAccount", fields: [toAccountId], references: [id])
+  createdBy   User      @relation("CreatedBy", fields: [createdById], references: [id])
+  payments    TransactionPayment[]
+  token       TransactionToken?
+  order       Order?
+
+  @@map("transactions")
+}
+
+// Paiements partiels sur une transaction
+model TransactionPayment {
+  id            String   @id @default(cuid())
+  transactionId String   @map("transaction_id")
+  amountDzd     Decimal  @db.Decimal(20, 8) @map("amount_dzd")
+  method        String   // ESPECE, VIREMENT, PARTIEL
+  note          String?
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  transaction Transaction @relation(fields: [transactionId], references: [id])
+
+  @@map("transaction_payments")
+}
+
+// ─── QR TOKENS (transactions client sans POS) ─────────────────────────────────
+
+model TransactionToken {
+  id              String      @id @default(cuid())
+  token           String      @unique // 32 chars crypto random
+  transactionId   String?     @unique @map("transaction_id") // null jusqu'au submit du wizard
+  status          TokenStatus @default(GENERATED)
+
+  // Taux personnalisé défini par le caissier à la génération
+  customRate      Json?       @map("custom_rate") // { currency, buy, sell }
+
+  // Agent qui a généré le QR (pour lier la transaction créée par le client)
+  createdById     String?     @map("created_by_id")
+
+  // Device locking
+  deviceFingerprint String?  @map("device_fingerprint") // SHA-256 du fingerprint
+  ipAddress         String?  @map("ip_address")
+  sessionId         String?  @map("session_id")
+
+  // Timing
+  expiresAt   DateTime  @map("expires_at")
+  lockedAt    DateTime? @map("locked_at")
+  consumedAt  DateTime? @map("consumed_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  transaction Transaction? @relation(fields: [transactionId], references: [id])
+  createdBy   User?        @relation("TokenCreatedBy", fields: [createdById], references: [id])
+
+  @@map("transaction_tokens")
+}
+
+// ─── ORDRES (CENTRE DE TRAITEMENT) ────────────────────────────────────────────
+
+model Order {
+  id              String      @id @default(cuid())
+  reference       String      @unique // ORD-20250324-001
+  transactionId   String      @unique @map("transaction_id")
+  clientId        String?     @map("client_id")
+  status          OrderStatus @default(PENDING)
+
+  createdById     String   @map("created_by_id")
+  assignedToId    String?  @map("assigned_to_id")
+
+  // Telegram
+  telegramMessageId String? @map("telegram_message_id")
+  telegramChatId    String? @map("telegram_chat_id")
+  rejectionReason   String? @map("rejection_reason")
+  validationCode    String? @map("validation_code") // code envoyé au client
+
+  assignedAt    DateTime? @map("assigned_at")
+  processedAt   DateTime? @map("processed_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  transaction Transaction  @relation(fields: [transactionId], references: [id])
+  client      Client?      @relation(fields: [clientId], references: [id])
+  createdBy   User         @relation("OrderCreatedBy", fields: [createdById], references: [id])
+  assignedTo  User?        @relation("AssignedTo", fields: [assignedToId], references: [id])
+
+  @@map("orders")
+}
+
+// ─── AUDIT LOG (IMMUABLE) ─────────────────────────────────────────────────────
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  action      String   // TRANSACTION_CREATED, TOKEN_LOCKED, ORDER_VALIDATED...
+  userId      String?  @map("user_id")
+  entityType  String?  @map("entity_type") // Transaction, Order, Client...
+  entityId    String?  @map("entity_id")
+  payload     Json?    // snapshot des données au moment de l'action
+  ipAddress   String?  @map("ip_address")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id])
+
+  // AUCUN updatedAt → ce modèle est en lecture seule par design
+  @@map("audit_logs")
+}

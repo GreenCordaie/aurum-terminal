@@ -1,0 +1,138 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Geist chargé via next/font dans layout.tsx — pas d'import Google Fonts */
+
+/* ─── Base ──────────────────────────────────────────────────────────────────── */
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
+    /* Taille de référence Stripe/Linear : 14px effectif sur base 16px */
+    font-size: 15px;
+  }
+
+  body {
+    background-color: #0B0E11;
+    color: #E1E2E7;
+    font-family: var(--font-geist-sans), sans-serif;
+    font-size: 0.9375rem; /* 14px */
+    line-height: 1.6;
+    letter-spacing: -0.01em; /* légère compression Geist — look premium */
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
+
+  /* Sélection de texte aux couleurs de la marque */
+  ::selection {
+    background-color: #F0B90B;
+    color: #251A00;
+  }
+
+  /* Scrollbar custom — Precision Noir */
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track { background: #111417; }
+  ::-webkit-scrollbar-thumb { background: #323538; border-radius: 2px; }
+  ::-webkit-scrollbar-thumb:hover { background: #F0B90B; }
+}
+
+/* ─── Composants réutilisables ────────────────────────────────────────────── */
+@layer components {
+
+  /* Glassmorphism — modals et cartes flottantes */
+  .glass {
+    background: rgba(50, 53, 56, 0.8);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    /* Fallback iOS Safari (bugs backdrop-filter) */
+    @supports not (backdrop-filter: blur(20px)) {
+      background: #323538;
+    }
+  }
+
+  /* Bouton primaire — gradient "machined metal" */
+  .btn-primary {
+    @apply bg-gold-gradient text-[#251A00] font-bold font-label
+           px-6 py-3 rounded text-sm uppercase tracking-wider
+           transition-all duration-150 active:scale-[0.98]
+           hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed;
+  }
+
+  /* Bouton secondaire */
+  .btn-secondary {
+    @apply bg-surface-highest text-text-primary font-medium font-label
+           px-6 py-3 rounded text-sm uppercase tracking-wider
+           transition-all duration-150 hover:bg-surface-high active:scale-[0.98];
+  }
+
+  /* Input — style terminal POS */
+  .input-terminal {
+    @apply w-full bg-surface-highest text-text-primary font-mono
+           px-4 py-3 rounded text-sm
+           border-b-2 border-transparent
+           focus:outline-none focus:border-gold-dim
+           placeholder:text-text-muted
+           transition-colors duration-150;
+  }
+
+  /* Card */
+  .card {
+    @apply bg-surface-base rounded-xl p-4;
+  }
+
+  /* Badge de statut */
+  .badge {
+    @apply px-2 py-0.5 rounded-full text-label-xs font-bold uppercase tracking-widest;
+  }
+  .badge-pending  { @apply bg-gold/10 text-gold border border-gold/20; }
+  .badge-success  { @apply bg-success/10 text-success border border-success/20; }
+  .badge-danger   { @apply bg-danger/10 text-danger border border-danger/20; }
+  .badge-partial  { @apply bg-warning/10 text-warning border border-warning/20; }
+
+  /* Montant monospace */
+  .amount {
+    @apply font-mono font-bold tabular-nums;
+  }
+
+  /* Sidebar nav item */
+  .nav-item {
+    @apply flex items-center gap-3 px-4 py-3
+           text-text-secondary text-sm font-medium
+           transition-all duration-150
+           hover:bg-surface-base hover:text-text-primary;
+  }
+  .nav-item-active {
+    @apply nav-item bg-surface-base text-gold
+           border-l-4 border-gold pl-3;
+  }
+
+  /* Séparateur invisible (couleur seule, pas de ligne) */
+  .surface-separator {
+    @apply bg-surface-low;
+  }
+}
+
+/* ─── Utilitaires ─────────────────────────────────────────────────────────── */
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+  .text-gradient-gold {
+    background: linear-gradient(135deg, #FFD87F, #F0B90B);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+}
