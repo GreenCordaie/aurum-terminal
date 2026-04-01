@@ -1,6 +1,7 @@
 'use client'
 
-import { Bell } from 'lucide-react'
+import { Bell, Settings } from 'lucide-react'
+import Link from 'next/link'
 import { useAuthStore } from '@/store/auth'
 
 interface TopBarProps {
@@ -26,11 +27,16 @@ export function TopBar({ title = 'AURUM', showNotifications = true }: TopBarProp
       </div>
 
       {/* Actions */}
-      {showNotifications && (
-        <button className="text-text-primary hover:opacity-80 transition-opacity active:scale-95 duration-100 p-1">
-          <Bell size={22} />
-        </button>
-      )}
+      <div className="flex items-center gap-1">
+        {showNotifications && (
+          <button className="text-text-primary hover:opacity-80 transition-opacity active:scale-95 duration-100 p-1">
+            <Bell size={22} />
+          </button>
+        )}
+        <Link href="/mobile/settings" className="text-text-muted hover:text-text-primary transition-colors active:scale-95 duration-100 p-1">
+          <Settings size={20} />
+        </Link>
+      </div>
     </header>
   )
 }

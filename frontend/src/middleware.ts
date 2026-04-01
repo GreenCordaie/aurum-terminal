@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 
 const PUBLIC_PATHS = ['/t/'] // Uniquement les tokens QR
-const STAFF_PATHS  = ['/mobile', '/desktop']
-const AUTH_PATH    = '/login'
+const STAFF_PATHS = ['/mobile', '/desktop']
+const AUTH_PATH = '/login'
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
@@ -28,10 +28,27 @@ export function middleware(request: NextRequest) {
   // ─── 3. Routes staff (mobile/desktop) — JWT requis ───────────────────────
   const isStaffPath = STAFF_PATHS.some(p => pathname.startsWith(p))
   if (isStaffPath) {
-    // TODO: re-enable JWT check before production
-    // const token = request.cookies.get('access_token')?.value
-    // if (!token) return NextResponse.rewrite(new URL('/not-found', request.url))
-    return NextResponse.next()
+    const token = request.cookies.get('access_token')?.value
+    if (!token) {
+      return NextResponse.redirect(new URL('/login', request.url))
+    }
+
+    try {
+      const [, payloadB64] = token.split('.')
+      // Decode base64url safely in Edge Runtime
+      const base64 = payloadB64.replace(/-/g, '+').replace(/_/g, '/')
+      const payload = JSON.parse(atob(base64))
+
+      // Token expiré ?
+      if (payload.exp && payload.exp * 1000 < Date.now()) {
+        // Laisser passer — le frontend va gérer le refresh via lib/api.ts
+        return NextResponse.next()
+      }
+
+      return NextResponse.next()
+    } catch {
+      return NextResponse.redirect(new URL('/login', request.url))
+    }
   }
 
   // ─── 4. Tout le reste → 404 (app invisible) ─────────────────────────────

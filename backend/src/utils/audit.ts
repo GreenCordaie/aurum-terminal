@@ -1,13 +1,15 @@
-import { PrismaClient, Prisma } from '@prisma/client'
+import { db } from '../db'
+import { auditLogs } from '../db/schema'
+import { randomUUID } from 'node:crypto'
 
 interface AuditParams {
-  prisma:      PrismaClient
-  action:      string
-  userId?:     string
+  db: typeof db
+  action: string
+  userId?: string
   entityType?: string
-  entityId?:   string
-  payload?:    Record<string, unknown>
-  ipAddress?:  string
+  entityId?: string
+  payload?: Record<string, unknown>
+  ipAddress?: string
 }
 
 /**
@@ -16,15 +18,14 @@ interface AuditParams {
  */
 export async function writeAudit(params: AuditParams): Promise<void> {
   try {
-    await params.prisma.auditLog.create({
-      data: {
-        action:     params.action,
-        userId:     params.userId,
-        entityType: params.entityType,
-        entityId:   params.entityId,
-        payload:    (params.payload ?? {}) as Prisma.InputJsonValue,
-        ipAddress:  params.ipAddress,
-      },
+    await params.db.insert(auditLogs).values({
+      id: randomUUID(),
+      action: params.action,
+      userId: params.userId,
+      entityType: params.entityType,
+      entityId: params.entityId,
+      payload: params.payload ?? {},
+      ipAddress: params.ipAddress,
     })
   } catch (err) {
     // Log silencieux — ne jamais bloquer une opération financière pour un log raté

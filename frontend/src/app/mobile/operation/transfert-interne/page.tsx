@@ -1,31 +1,28 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, ArrowDown, ChevronRight, ChevronDown, Check } from 'lucide-react'
+import { ArrowLeft, ArrowDown, ChevronRight, ChevronDown, Check, Loader2 } from 'lucide-react'
 import Decimal from 'decimal.js'
+import { useWallets } from '@/lib/hooks'
 
-interface Account {
-  id:       string
-  label:    string
-  wallet:   string
+interface FlatAccount {
+  id: string
+  label: string
+  wallet: string
   currency: string
-  balance:  string
+  balance: number
 }
-
-const ACCOUNTS: Account[] = [
-  { id: '1', label: 'Binance Principal',    wallet: 'BINANCE',      currency: 'USDT', balance: '88 650.00' },
-  { id: '2', label: 'Binance Secondaire',   wallet: 'BINANCE',      currency: 'USDT', balance: '12 200.00' },
-  { id: '3', label: 'Redotpay Principal',   wallet: 'REDOTPAY',     currency: 'USDT', balance: '12 340.00' },
-  { id: '4', label: 'Caisse USD',           wallet: 'ESPECE_USD',   currency: 'USD',  balance: '24 580.00' },
-  { id: '5', label: 'Caisse EUR',           wallet: 'ESPECE_EUR',   currency: 'EUR',  balance: '18 200.00' },
-  { id: '6', label: 'EUR Virement Compte 1',wallet: 'EUR_VIREMENT', currency: 'EUR',  balance: '45 000.00' },
-]
 
 const QUICK_PCT = ['25%', '50%', '75%', 'MAX']
 
-function AccountPicker({ label, value, onChange, exclude }: {
-  label: string; value: Account | null; onChange: (a: Account) => void; exclude?: string
+function AccountPicker({ label, value, onChange, exclude, accounts, loading }: {
+  label: string
+  value: FlatAccount | null
+  onChange: (a: FlatAccount) => void
+  exclude?: string
+  accounts: FlatAccount[]
+  loading: boolean
 }) {
   const [open, setOpen] = useState(false)
   return (
@@ -34,26 +31,35 @@ function AccountPicker({ label, value, onChange, exclude }: {
       <button onClick={() => setOpen(o => !o)}
         className="w-full flex items-center gap-3 p-4 bg-surface-low rounded-xl hover:bg-surface-base transition-colors">
         <div className="w-9 h-9 rounded-lg bg-surface-highest flex items-center justify-center flex-shrink-0">
-          <span className="font-mono text-xs font-bold text-gold-dim">{value?.currency ?? '—'}</span>
+          {loading
+            ? <Loader2 size={14} className="text-gold animate-spin" />
+            : <span className="font-mono text-xs font-bold text-gold-dim">{value?.currency ?? '—'}</span>
+          }
         </div>
         <div className="flex-1 text-left">
           <p className="text-sm font-bold text-text-primary">{value?.label ?? 'Sélectionner...'}</p>
-          {value && <p className="font-mono text-xs text-success">{value.balance} {value.currency}</p>}
+          {value && (
+            <p className="font-mono text-xs text-success">
+              {value.balance.toLocaleString('fr-DZ', { minimumFractionDigits: 2 })} {value.currency}
+            </p>
+          )}
         </div>
         <ChevronDown size={16} className={`text-text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 
       {open && (
         <div className="mt-1 bg-surface-base rounded-xl overflow-hidden border border-surface-high">
-          {ACCOUNTS.filter(a => a.id !== exclude).map(a => (
+          {accounts.filter(a => a.id !== exclude).map(a => (
             <button key={a.id} onClick={() => { onChange(a); setOpen(false) }}
               className="w-full flex items-center gap-3 px-4 py-3 hover:bg-surface-low transition-colors border-t border-surface-base first:border-t-0">
               <span className="font-mono text-xs font-bold text-gold-dim w-12">{a.currency}</span>
               <div className="flex-1 text-left">
                 <p className="text-sm font-medium text-text-primary">{a.label}</p>
-                <p className="font-mono text-xs text-text-muted">{a.wallet}</p>
+                <p className="font-mono text-xs text-text-muted uppercase tracking-wider">{a.wallet}</p>
               </div>
-              <span className="font-mono text-xs text-success">{a.balance}</span>
+              <span className="font-mono text-xs text-success">
+                {a.balance.toLocaleString('fr-DZ', { minimumFractionDigits: 2 })}
+              </span>
               {value?.id === a.id && <Check size={13} className="text-gold" />}
             </button>
           ))}
@@ -65,16 +71,30 @@ function AccountPicker({ label, value, onChange, exclude }: {
 
 export default function TransfertInternePage() {
   const router = useRouter()
-  const [from,   setFrom]   = useState<Account | null>(null)
-  const [to,     setTo]     = useState<Account | null>(null)
+  const [from, setFrom] = useState<FlatAccount | null>(null)
+  const [to, setTo] = useState<FlatAccount | null>(null)
   const [amount, setAmount] = useState('')
+
+  const { data: walletsData, isLoading } = useWallets()
+
+  const accounts: FlatAccount[] = useMemo(() => {
+    if (!walletsData) return []
+    return walletsData.wallets.flatMap(w =>
+      w.accounts.map(acc => ({
+        id: acc.id,
+        label: acc.label,
+        wallet: w.type,
+        currency: w.currency,
+        balance: acc.balanceNative,
+      }))
+    )
+  }, [walletsData])
 
   function applyPct(pct: string) {
     if (!from) return
-    const bal = parseFloat(from.balance.replace(/\s/g, ''))
-    if (pct === 'MAX') { setAmount(bal.toString()); return }
+    if (pct === 'MAX') { setAmount(from.balance.toString()); return }
     const p = parseInt(pct) / 100
-    setAmount(new Decimal(bal).mul(p).toFixed(2))
+    setAmount(new Decimal(from.balance).mul(p).toFixed(2))
   }
 
   const canConfirm = from && to && from.id !== to.id && parseFloat(amount || '0') > 0
@@ -85,14 +105,21 @@ export default function TransfertInternePage() {
         <button onClick={() => router.back()} className="w-9 h-9 flex items-center justify-center rounded-xl hover:bg-surface-highest transition-colors">
           <ArrowLeft size={18} />
         </button>
-        <h1 className="font-bold text-base uppercase tracking-widest">Transfert Interne</h1>
+        <h1 className="font-bold text-base uppercase tracking-widest">Virement Interne</h1>
       </div>
 
       <div className="flex-1 px-5 py-5 space-y-4 overflow-y-auto">
         <p className="text-xs text-text-muted">Déplacez des fonds instantanément entre vos comptes.</p>
 
         {/* From */}
-        <AccountPicker label="Depuis le compte" value={from} onChange={setFrom} exclude={to?.id} />
+        <AccountPicker
+          label="Depuis le compte"
+          value={from}
+          onChange={setFrom}
+          exclude={to?.id}
+          accounts={accounts}
+          loading={isLoading}
+        />
 
         {/* Arrow */}
         <div className="flex justify-center">
@@ -102,7 +129,14 @@ export default function TransfertInternePage() {
         </div>
 
         {/* To */}
-        <AccountPicker label="Vers le compte" value={to} onChange={setTo} exclude={from?.id} />
+        <AccountPicker
+          label="Vers le compte"
+          value={to}
+          onChange={setTo}
+          exclude={from?.id}
+          accounts={accounts}
+          loading={isLoading}
+        />
 
         {/* Amount */}
         <div className="bg-surface-low rounded-xl p-5">
@@ -146,14 +180,23 @@ export default function TransfertInternePage() {
       </div>
 
       <div className="px-5 pb-6 pt-3 bg-surface-lowest border-t border-surface-base">
-        <button onClick={() => router.push('/mobile/historique')} disabled={!canConfirm}
+        <button
+          onClick={() => {
+            if (!canConfirm || !from || !to) return
+            const params = new URLSearchParams({
+              type: 'TRANSFERT',
+              currency: from.currency,
+              amountDzd: amount,
+              fromLabel: from.label,
+              toLabel: to.label,
+            })
+            router.push(`/mobile/transaction/confirmation?${params.toString()}`)
+          }}
+          disabled={!canConfirm}
           className="w-full bg-gold-gradient text-[#251A00] font-bold text-sm uppercase tracking-wider py-4 rounded-xl hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2">
           Confirmer le Virement
           <ChevronRight size={16} strokeWidth={2.5} />
         </button>
-        <p className="text-center font-mono text-[10px] text-text-muted mt-2">
-          ID: KNT-{Math.random().toString(36).slice(2, 8).toUpperCase()}
-        </p>
       </div>
     </div>
   )

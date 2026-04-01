@@ -55,11 +55,13 @@ enum TokenStatus {
 }
 
 enum OrderStatus {
-  PENDING    // en attente d'un traiteur
-  ASSIGNED   // assigné à un traiteur
-  PROCESSING // en cours de traitement
-  COMPLETED  // validé
-  REJECTED   // rejeté
+  PENDING     // en attente d'un traiteur
+  ASSIGNED    // assigné à un traiteur
+  PROCESSING  // en cours de traitement
+  PARTIAL     // paiement partiel reçu, solde restant dû
+  A_RECUPERER // fonds disponibles, client doit venir récupérer
+  COMPLETED   // validé
+  REJECTED    // rejeté
 }
 
 enum NetworkType {
@@ -125,6 +127,7 @@ model Account {
   id          String   @id @default(cuid())
   walletId    String   @map("wallet_id")
   label       String   // nom du compte (ex: "Binance Principal", "Cash Caisse 1")
+  holderName  String?  @map("holder_name") // nom & prénom du titulaire
   identifier  String?  // adresse, email, numéro de compte selon la plateforme
   balanceDzd  Decimal  @default(0) @db.Decimal(20, 8) @map("balance_dzd")
   // Solde dans la devise native du wallet
@@ -187,6 +190,11 @@ model Client {
   idNumber        String?  @map("id_number")   // numéro CNI/passeport
   idType          String?  @map("id_type")     // CNI, PASSEPORT, etc.
   address         String?
+  iban            String?
+  binanceId       String?  @map("binance_id")
+  redotPayId      String?  @map("redotpay_id")
+  qrCodeUrl       String?  @map("qr_code_url")
+  idCardUrl       String?  @map("id_card_url")
   notes           String?
   isActive        Boolean  @default(true) @map("is_active")
   createdAt       DateTime @default(now()) @map("created_at")

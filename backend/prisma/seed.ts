@@ -30,13 +30,37 @@ async function main() {
     { type: WalletType.BINANCE,      label: 'Binance',             currency: 'USDT' },
   ]
 
+  const walletRecords: Record<string, { id: string }> = {}
   for (const wallet of wallets) {
-    await prisma.wallet.upsert({
+    const w = await prisma.wallet.upsert({
       where: { type: wallet.type },
       update: {},
       create: wallet,
     })
+    walletRecords[wallet.type] = w
     console.log(`✅ Wallet créé: ${wallet.label}`)
+  }
+
+  // ─── Comptes par défaut ────────────────────────────────────────────────────
+  const defaultAccounts = [
+    { walletType: WalletType.ESPECE_USD,   label: 'Caisse USD',          holderName: 'Aurum Exchange — Caisse USD',  identifier: null },
+    { walletType: WalletType.ESPECE_EUR,   label: 'Caisse EUR',          holderName: 'Aurum Exchange — Caisse EUR',  identifier: null },
+    { walletType: WalletType.ESPECE_CAD,   label: 'Caisse CAD',          holderName: 'Aurum Exchange — Caisse CAD',  identifier: null },
+    { walletType: WalletType.EUR_VIREMENT, label: 'Virement Principal',  holderName: 'Aurum Exchange SARL',          identifier: 'FR76 3000 6000 0112 3456 7890 189' },
+    { walletType: WalletType.REDOTPAY,     label: 'Redotpay Principal',  holderName: 'Mohamed Amine Bensalem',       identifier: 'aurum@redotpay.com' },
+    { walletType: WalletType.BINANCE,      label: 'Binance Principal',   holderName: 'Aurum Crypto Desk',            identifier: '548201994' },
+  ]
+
+  for (const acc of defaultAccounts) {
+    const existing = await prisma.account.findFirst({
+      where: { walletId: walletRecords[acc.walletType].id, label: acc.label }
+    })
+    if (!existing) {
+      await prisma.account.create({
+        data: { walletId: walletRecords[acc.walletType].id, label: acc.label, holderName: acc.holderName, identifier: acc.identifier }
+      })
+      console.log(`✅ Compte créé: ${acc.label}`)
+    }
   }
 
   // ─── Taux de change du jour (exemples) ─────────────────────────────────────

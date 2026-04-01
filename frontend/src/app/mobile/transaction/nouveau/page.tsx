@@ -2,16 +2,9 @@
 
 import { useState, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { TrendingDown, TrendingUp, QrCode, CreditCard, AlertTriangle, ArrowRight } from 'lucide-react'
-import { Decimal, calcDzd, formatDzd } from '@/lib/decimal'
-
-// ─── Taux mock ─────────────────────────────────────────────────────────────────
-const MOCK_RATES: Record<string, { buyRate: string; sellRate: string }> = {
-  USD:  { buyRate: '245.00', sellRate: '248.00' },
-  EUR:  { buyRate: '268.00', sellRate: '271.00' },
-  CAD:  { buyRate: '178.00', sellRate: '181.00' },
-  USDT: { buyRate: '245.00', sellRate: '248.00' },
-}
+import { TrendingDown, TrendingUp, QrCode, CreditCard, AlertTriangle, Loader2 } from 'lucide-react'
+import { Decimal, calcDzd } from '@/lib/decimal'
+import { useRates, useWallets, useCreateOrder } from '@/lib/hooks'
 
 const WALLET_CURRENCIES: Record<string, string> = {
   ESPECE_USD:   'USD',
@@ -22,7 +15,13 @@ const WALLET_CURRENCIES: Record<string, string> = {
   BINANCE:      'USDT',
 }
 
-// ─── Contenu principal ────────────────────────────────────────────────────────
+const FALLBACK_RATES: Record<string, { buy: number; sell: number }> = {
+  USD:  { buy: 245, sell: 248 },
+  EUR:  { buy: 268, sell: 271 },
+  CAD:  { buy: 178, sell: 181 },
+  USDT: { buy: 245, sell: 248 },
+}
+
 function TransactionContent() {
   const router       = useRouter()
   const searchParams = useSearchParams()
@@ -30,41 +29,68 @@ function TransactionContent() {
   const walletType = searchParams.get('wallet') ?? 'BINANCE'
   const accountId  = searchParams.get('account') ?? ''
   const mode       = searchParams.get('mode') ?? 'vente'
-
   const currency   = WALLET_CURRENCIES[walletType] ?? 'USDT'
-  const rateData   = MOCK_RATES[currency] ?? MOCK_RATES['USD']
-  const rate       = new Decimal(mode === 'achat' ? rateData.sellRate : rateData.buyRate)
 
-  // ─── State ──────────────────────────────────────────────────────────────────
+  const { data: ratesData } = useRates()
+  const { data: walletsData } = useWallets()
+  const { mutate: createOrder, isPending } = useCreateOrder()
+
+  const rateEntry = ratesData?.rates[currency] ?? FALLBACK_RATES[currency] ?? { buy: 245, sell: 248 }
+  const rate      = new Decimal(mode === 'achat' ? String(rateEntry.sell) : String(rateEntry.buy))
+
   const [amount, setAmount]     = useState('')
   const [fullName, setFullName] = useState('')
   const [iban, setIban]         = useState('')
   const [phone, setPhone]       = useState('')
   const [notes, setNotes]       = useState('')
+  const [error, setError]       = useState('')
 
-  // ─── Calcul DZD ─────────────────────────────────────────────────────────────
   const amountDzd = amount && new Decimal(amount).gt(0)
     ? calcDzd(amount, rate.toString())
     : new Decimal(0)
 
-  const isValid = amount && new Decimal(amount).gt(0)
-
-  const isVente = mode === 'vente'
-  const label   = isVente ? 'SELL ASSETS' : 'BUY ASSETS'
-  const sub     = isVente
+  const isValid  = !!amount && new Decimal(amount).gt(0) && !isPending
+  const isVente  = mode === 'vente'
+  const label    = isVente ? 'SELL ASSETS' : 'BUY ASSETS'
+  const sub      = isVente
     ? `Convertissez vos ${currency} en DZD instantanément.`
     : `Achetez des ${currency} avec vos fonds DZD.`
 
   function handleSubmit() {
     if (!isValid) return
-    // TODO: POST /api/transactions
-    router.push('/mobile/transaction/confirmation')
+    setError('')
+
+    const wallet = walletsData?.wallets.find(w => w.type === walletType)
+    if (!wallet) { setError('Portefeuille introuvable'); return }
+
+    createOrder({
+      type: isVente ? 'VENTE' : 'ACHAT',
+      walletId: wallet.id,
+      accountId: accountId || undefined,
+      amountNative: parseFloat(amount),
+      rateApplied: parseFloat(rate.toString()),
+      client: {
+        fullName: fullName.trim() || 'CLIENT PASSAGE',
+        phone: phone.trim() || undefined,
+        recipientInfo: isVente ? (iban.trim() || undefined) : undefined,
+      },
+    }, {
+      onSuccess: (data) => {
+        const order = data.order
+        const tx    = order.transaction
+        router.push(
+          `/mobile/transaction/confirmation?orderId=${order.id}&ref=${order.reference}&amountDzd=${tx.amountDzd}&currency=${tx.currency}&type=${isVente ? 'VENTE' : 'ACHAT'}`
+        )
+      },
+      onError: (err: any) => {
+        setError(err?.message ?? 'Erreur lors de la création de l\'ordre')
+      },
+    })
   }
 
   return (
     <div className="px-4 pt-6 pb-6 max-w-md mx-auto">
 
-      {/* Section Header */}
       <div className="mb-8">
         <div className="flex items-center gap-2 mb-1">
           <span className="text-[#ffabae] font-mono text-xs font-bold tracking-widest uppercase">
@@ -79,9 +105,7 @@ function TransactionContent() {
 
       <form className="space-y-6" onSubmit={e => { e.preventDefault(); handleSubmit() }}>
 
-        {/* Amount bento */}
         <div className="grid grid-cols-12 gap-3">
-          {/* Sell/Buy amount input */}
           <div className="col-span-12 bg-surface-base p-4 rounded-lg shadow-sm">
             <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest block mb-2">
               {isVente ? 'Sell Amount' : 'Buy Amount'}
@@ -99,7 +123,6 @@ function TransactionContent() {
             </div>
           </div>
 
-          {/* DZD result */}
           <div className="col-span-12 bg-surface-low p-4 rounded-lg">
             <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest block mb-2">
               {isVente ? 'Receive (Estimated)' : 'You Pay (Estimated)'}
@@ -116,7 +139,6 @@ function TransactionContent() {
           </div>
         </div>
 
-        {/* Recipient Credentials */}
         <div className="space-y-4">
           <h3 className="text-xs font-bold text-gold uppercase tracking-widest flex items-center gap-2">
             <span className="w-1.5 h-1.5 bg-gold rounded-full" />
@@ -124,7 +146,6 @@ function TransactionContent() {
           </h3>
 
           <div className="space-y-3">
-            {/* Full name */}
             <div className="bg-surface-highest rounded-sm p-3 relative group">
               <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest block mb-1">
                 Full Legal Name
@@ -139,7 +160,6 @@ function TransactionContent() {
               <div className="absolute bottom-0 left-0 h-[2px] w-0 bg-gold-dim transition-all group-focus-within:w-full" />
             </div>
 
-            {/* IBAN */}
             <div className="bg-surface-highest rounded-sm p-3 relative group">
               <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest block mb-1">
                 IBAN / PayID / CCP
@@ -154,7 +174,6 @@ function TransactionContent() {
               <div className="absolute bottom-0 left-0 h-[2px] w-0 bg-gold-dim transition-all group-focus-within:w-full" />
             </div>
 
-            {/* Phone */}
             <div className="bg-surface-highest rounded-sm p-3 relative group">
               <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest block mb-1">
                 Phone Number
@@ -174,7 +193,6 @@ function TransactionContent() {
           </div>
         </div>
 
-        {/* Document upload cards */}
         <div className="grid grid-cols-2 gap-3">
           <div className="bg-surface-base/80 backdrop-blur-md p-4 rounded-lg border border-surface-highest/10 flex flex-col items-center justify-center text-center group cursor-pointer active:scale-95 transition-transform">
             <div className="w-10 h-10 rounded-full bg-surface-base flex items-center justify-center mb-2 group-hover:bg-gold transition-colors">
@@ -192,7 +210,6 @@ function TransactionContent() {
           </div>
         </div>
 
-        {/* Notes */}
         <div className="bg-surface-highest rounded-sm p-3 relative group">
           <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest block mb-1">
             Notes (optionnel)
@@ -207,7 +224,12 @@ function TransactionContent() {
           <div className="absolute bottom-0 left-0 h-[2px] w-0 bg-gold-dim transition-all group-focus-within:w-full" />
         </div>
 
-        {/* Submit button — machined gold */}
+        {error && (
+          <div className="p-3 rounded bg-danger/10 border border-danger/30 text-danger text-xs font-bold text-center uppercase">
+            {error}
+          </div>
+        )}
+
         <button
           type="submit"
           disabled={!isValid}
@@ -216,13 +238,14 @@ function TransactionContent() {
             bg-gradient-to-br from-[#ffd87f] to-[#f0b90b] text-[#3f2e00] shadow-[0_8px_20px_rgba(240,185,11,0.2)]
             enabled:hover:shadow-[0_8px_32px_rgba(240,185,11,0.35)]"
         >
-          {isVente
+          {isPending
+            ? <><Loader2 size={18} className="animate-spin" /> Traitement...</>
+            : isVente
             ? <><TrendingDown size={18} /> Execute Sell Order</>
             : <><TrendingUp size={18} /> Execute Buy Order</>
           }
         </button>
 
-        {/* Risk warning */}
         <div className="p-3 rounded bg-danger/5 border-l-2 border-danger/50">
           <div className="flex items-start gap-2">
             <AlertTriangle size={14} className="text-danger flex-shrink-0 mt-0.5" />
@@ -237,7 +260,6 @@ function TransactionContent() {
   )
 }
 
-// ─── Page avec Suspense ────────────────────────────────────────────────────────
 export default function NouvelleTransactionPage() {
   return (
     <Suspense fallback={

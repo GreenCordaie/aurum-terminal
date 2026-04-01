@@ -5,17 +5,18 @@ import { usePathname, useRouter } from 'next/navigation'
 import {
   LayoutDashboard, Receipt, Users, BarChart2,
   Settings, LogOut, Plus, HelpCircle,
-  Terminal
+  Terminal, Clock
 } from 'lucide-react'
 import { useAuthStore } from '@/store/auth'
 import { api } from '@/lib/api'
 
 const NAV_ITEMS = [
-  { href: '/desktop/dashboard', label: 'Dashboard',   Icon: LayoutDashboard },
-  { href: '/desktop/orders',    label: 'Commandes',   Icon: Receipt         },
-  { href: '/desktop/clients',   label: 'Clients',     Icon: Users           },
-  { href: '/desktop/analytics', label: 'Analytics',   Icon: BarChart2       },
-  { href: '/desktop/settings',  label: 'Paramètres',  Icon: Settings        },
+  { href: '/desktop/dashboard',  label: 'Dashboard',   Icon: LayoutDashboard },
+  { href: '/desktop/orders',     label: 'Commandes',   Icon: Receipt         },
+  { href: '/desktop/historique', label: 'Historique',  Icon: Clock           },
+  { href: '/desktop/clients',    label: 'Clients',     Icon: Users           },
+  { href: '/desktop/analytics',  label: 'Analytics',   Icon: BarChart2       },
+  { href: '/desktop/settings',   label: 'Paramètres',  Icon: Settings        },
 ]
 
 export function Sidebar() {

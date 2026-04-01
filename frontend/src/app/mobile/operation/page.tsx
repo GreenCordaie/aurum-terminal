@@ -1,9 +1,15 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
+import { useWallets } from '@/lib/hooks'
+import { Loader2 } from 'lucide-react'
 
 export default function OperationPage() {
   const router = useRouter()
+  const { data, isLoading } = useWallets()
+
+  const wallets = data?.wallets ?? []
+  const totalBalance = wallets.reduce((sum, w) => sum + (w.totalNative || 0), 0)
 
   return (
     <div className="min-h-[calc(100dvh-7rem)] flex flex-col justify-center px-6 py-8 space-y-6">
@@ -28,7 +34,7 @@ export default function OperationPage() {
         >
           <div className="w-16 h-16 rounded-lg bg-success/10 flex items-center justify-center flex-shrink-0 group-hover:bg-success/20 transition-colors">
             <svg width="40" height="40" viewBox="0 0 24 24" fill="#3FE397" stroke="none">
-              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 11h-4v4h-2v-4H7v-2h4V7h2v4h4v2z"/>
+              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 11h-4v4h-2v-4H7v-2h4V7h2v4h4v2z" />
             </svg>
           </div>
           <div className="flex-grow">
@@ -39,7 +45,6 @@ export default function OperationPage() {
               Approvisionnez votre portefeuille via virement ou carte.
             </p>
           </div>
-          {/* Right accent bar */}
           <div className="absolute right-0 top-0 h-full w-1 bg-success opacity-0 group-hover:opacity-100 transition-opacity" />
         </button>
 
@@ -50,7 +55,7 @@ export default function OperationPage() {
         >
           <div className="w-16 h-16 rounded-lg bg-danger/10 flex items-center justify-center flex-shrink-0 group-hover:bg-danger/20 transition-colors">
             <svg width="40" height="40" viewBox="0 0 24 24" fill="#FFB4AB" stroke="none">
-              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 11H7v-2h10v2z"/>
+              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 11H7v-2h10v2z" />
             </svg>
           </div>
           <div className="flex-grow">
@@ -61,44 +66,47 @@ export default function OperationPage() {
               Liquidez vos positions vers votre compte bancaire.
             </p>
           </div>
-          {/* Right accent bar */}
           <div className="absolute right-0 top-0 h-full w-1 bg-danger opacity-0 group-hover:opacity-100 transition-opacity" />
         </button>
 
       </div>
 
       {/* ── Portfolio Summary Card ─────────────────────────────────────── */}
-      <div className="mt-8 bg-surface-highest/30 p-6 rounded-xl border border-surface-highest/10">
-        <div className="flex justify-between items-end">
-          <div className="space-y-1">
-            <span className="text-[10px] font-bold text-gold uppercase tracking-[0.2em]">Solde Disponible</span>
-            <div className="flex items-baseline gap-2">
-              <span className="font-mono text-3xl font-bold text-text-primary tracking-tighter">14,250.45</span>
-              <span className="font-mono text-sm text-text-muted font-bold">EUR</span>
+      <div className="mt-8 bg-surface-highest/30 p-6 rounded-xl border border-surface-highest/10 min-h-[160px] flex flex-col justify-center">
+        {isLoading ? (
+          <div className="flex justify-center"><Loader2 className="animate-spin text-gold" size={24} /></div>
+        ) : (
+          <>
+            <div className="flex justify-between items-end">
+              <div className="space-y-1">
+                <span className="text-[10px] font-bold text-gold uppercase tracking-[0.2em]">Valeur Instantanée Portfolio</span>
+                <div className="flex items-baseline gap-2">
+                  <span className="font-mono text-3xl font-bold text-text-primary tracking-tighter">
+                    {totalBalance.toLocaleString('fr-DZ', { minimumFractionDigits: 2 })}
+                  </span>
+                  <span className="font-mono text-sm text-text-muted font-bold">native</span>
+                </div>
+              </div>
             </div>
-          </div>
-          <div className="flex flex-col items-end">
-            <span className="text-[10px] font-bold text-success uppercase tracking-[0.2em]">+2.45%</span>
-            <span className="font-mono text-xs text-text-muted">Last 24h</span>
-          </div>
-        </div>
-        {/* Asset mini list */}
-        <div className="mt-6 space-y-4">
-          <div className="flex justify-between items-center">
-            <div className="flex items-center gap-3">
-              <div className="w-2 h-2 rounded-full bg-gold" />
-              <span className="font-mono text-xs font-bold text-text-primary">BTC / EUR</span>
+
+            <div className="mt-6 space-y-3">
+              {wallets.slice(0, 3).map(w => (
+                <div key={w.id} className="flex justify-between items-center text-[11px]">
+                  <div className="flex items-center gap-2">
+                    <div className="w-1.5 h-1.5 rounded-full bg-gold/50" />
+                    <span className="font-mono font-bold text-text-secondary uppercase">{w.label}</span>
+                  </div>
+                  <span className="font-mono text-text-primary">
+                    {w.totalNative.toLocaleString('fr-DZ')} {w.currency}
+                  </span>
+                </div>
+              ))}
+              {wallets.length > 3 && (
+                <p className="text-center text-[10px] text-text-muted italic pt-1">+{wallets.length - 3} autres actifs</p>
+              )}
             </div>
-            <span className="font-mono text-xs text-text-primary">0.4521 BTC</span>
-          </div>
-          <div className="flex justify-between items-center">
-            <div className="flex items-center gap-3">
-              <div className="w-2 h-2 rounded-full bg-success" />
-              <span className="font-mono text-xs font-bold text-text-primary">ETH / EUR</span>
-            </div>
-            <span className="font-mono text-xs text-text-primary">12.842 ETH</span>
-          </div>
-        </div>
+          </>
+        )}
       </div>
 
       {/* Background blobs */}

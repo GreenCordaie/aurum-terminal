@@ -1,6 +1,5 @@
 import { FastifyRequest, FastifyReply } from 'fastify'
-import { UserRole } from '@prisma/client'
-import { JwtPayload } from '../types'
+import { JwtPayload, UserRole } from '../types'
 
 // Vérifie le JWT — renvoie 404 (pas 401) pour ne rien révéler
 export async function requireAuth(request: FastifyRequest, reply: FastifyReply) {

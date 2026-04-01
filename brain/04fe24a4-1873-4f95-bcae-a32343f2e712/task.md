@@ -1,0 +1,91 @@
+# Aurum Terminal Completion Tasks
+
+- [x] **Agent 1: Auth & Middleware**
+  - [x] Fix port bug in `frontend/src/lib/api.ts`
+  - [x] Implement auto-refresh interceptor in `api.ts`
+  - [x] Set `access_token` cookie in `backend/src/routes/auth.ts` (login, refresh, logout)
+  - [x] Update `frontend/src/middleware.ts` for cookie validation
+  - [x] Add `refreshToken` to `frontend/src/store/auth.ts`
+- [x] **Agent 2: Backend API**
+  - [x] Complete `rates.ts` (GET, PUT)
+  - [x] Complete `wallets.ts` (GET all, GET by ID)
+  - [x] Complete `accounts.ts` (GET, POST, PATCH balance)
+  - [x] Complete `analytics.ts` (GET summary, GET transactions)
+  - [x] Verify `clients.ts`
+- [x] **Agent 3: Frontend Queries & Connections**
+  - [x] Create `frontend/src/lib/queries.ts` with TanStack Query hooks
+  - [x] Connect Dashboard/Orders/Clients/Settings/Analytics Desktop
+  - [x] Verify `providers.tsx` configuration
+- [x] **Agent 4: Desktop Forms**
+  - [x] Order type selection (`/nouveau/page.tsx`)
+  - [x] Achat/Vente wallet selection + forms
+  - [x] Order tracking suivi page (auto-poll + receipt printing)
+- [x] **Agent 5: SSE & Telegram**
+  - [x] Backend SSE plugin (`backend/src/plugins/sse.ts`) & route (`backend/src/routes/sse.ts`)
+  - [x] Telegram bot plugin (`backend/src/plugins/telegram.ts`) — Grammy + commands
+  - [x] Broadcast SSE & Telegram on order create/status change
+  - [x] Frontend `useSSE` hook + `SSEProvider` in desktop layout
+- [x] **Agent 6: Deploy**
+  - [x] Backend Dockerfile
+  - [x] Frontend Dockerfile + Next.js standalone
+  - [x] `docker-compose.prod.yml`
+  - [x] Nginx configuration (with SSE unbuffered)
+  - [x] `.env.prod.example`, `scripts/deploy.sh`, `.dockerignore` files
+- [x] **Agent 7: Debug & Verify**
+  - [x] Resolve port 3001 conflict (moved to 3002)
+  - [ ] **Agent 14: Production Logic & UX Completion**
+  - [x] Implement backend balance service (`backend/src/utils/balances.ts`)
+  - [x] Integrate balance logic into Order Status transitions
+  - [ ] Implement Staff Creation modal in Settings
+  - [x] API: Real-time Audit Log retrieval for Settings
+  - [ ] Verification: Transaction to Balance E2E flow
+  - [x] Verify backend health on 3002
+  - [x] Verify full login & dashboard flow in browser
+- [x] **Agent 8: Data & QR Integration**
+  - [x] Create `backend/scripts/populate_test_data.ts`
+  - [x] Populate 20+ clients and 50+ orders
+  - [x] Verify QR code display in Achat (Receiver UI)
+  - [x] Verify QR code display in Vente (Destination UI)
+  - [x] Final End-to-End browser walkthrough
+- [x] **Agent 9: Final E2E Validation**
+  - [x] Test Auth: Login/Logout/Persistency
+  - [x] Test Dashboard: Chart data & KPI balances
+  - [x] Test Rates: Update rates -> effect on new orders
+  - [x] Test Flow Achat: Wallet -> Account -> Amount -> Suivi
+  - [x] Test Flow Vente: Wallet -> Client Info -> Dest QR -> Suivi
+  - [x] Test Suivi: Validation code entry & Status transition
+  - [x] Test CRM: Client search & history
+  - [x] Test Settings: Account creation & Balance logic
+- [x] **Agent 10: Rich Client Profiles & Dashboard Link**
+  - [x] Schema: Add IBAN, BinanceID, RedotPay, QR/ID URLs to Client
+  - [x] Backend: Update route schema & audit logs for new fields
+  - [x] Frontend: Implement `AddClientModal` with multi-step/rich fields
+  - [x] UI: Integrate "Nouveau Client" button on Dashboard
+  - [x] Verification: CRUD client with all new fields
+- [x] **Agent 11: Switch to Drizzle ORM**
+  - [x] Setup: Install drizzle-orm, drizzle-kit, postgres
+  - [x] Config: create drizzle.config.ts & db/index.ts
+  - [x] Migrer du Prisma vers Drizzle ORM
+    - [x] Définir le schéma Drizzle (`schema.ts`)
+    - [x] Configurer la connexion (`db/index.ts`)
+    - [x] Refactorer les routes API (auth, tokens, rates, clients, orders, wallets, users, analytics)
+    - [x] Refactorer le plugin Telegram
+    - [x] Nettoyer Prisma (schema, client, dependencies)
+- [x] **Agent 12: Final Polish & Verification**
+  - [x] Verification: Test all flows (Achat/Vente/CRM/Analytics) with Drizzle
+  - [x] Performance: Verify query efficiency
+  - [x] Fix: Address `crypto.randomUUID()` availability issues in backend routes
+- [x] **Agent 13: Full E2E Functional Testing**
+  - [x] Auth: Test login/logout and session persistence
+  - [ ] Dashboard: Verify balance aggregation and task counts
+  - [ ] CRM: Test full client lifecycle (Create -> Search -> Update -> View Detail)
+  - [ ] Orders: Test manual order flow (Create -> Assign -> Process -> Complete)
+  - [ ] Rates: Test exchange rate updates and persistence
+  - [ ] Analytics: Verify stats calculation and chart data
+  - [ ] Telegram: Verify notification trigger logic (optional/mocked)
+- [ ] **Agent 14: Production Logic & UX Completion**
+  - [x] Implement backend balance service (`backend/src/utils/balances.ts`)
+  - [x] Integrate balance logic into Order Status transitions
+  - [ ] Implement Staff Creation modal in Settings
+  - [x] API: Real-time Audit Log retrieval for Settings
+  - [ ] Verification: Transaction to Balance E2E flow

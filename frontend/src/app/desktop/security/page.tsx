@@ -1,29 +1,26 @@
 'use client'
 
 import { useState } from 'react'
-import { Download, Eye, EyeOff, AlertTriangle } from 'lucide-react'
-
-// ─── Mock data ────────────────────────────────────────────────────────────────
-const AUDIT_LOGS = [
-  { ts: '14:22:01.04', action: 'Update_IP_Whitelist',  principal: 'usr_root_01',  status: 'SUCCESS'  },
-  { ts: '13:10:45.92', action: 'Staff_2FA_Override',   principal: 'usr_sec_mgr',  status: 'DENIED'   },
-  { ts: '12:05:12.11', action: 'New_Key_Rotation',     principal: 'sys_internal', status: 'SUCCESS'  },
-  { ts: '11:45:30.00', action: 'Session_Auto_Lock',    principal: 'usr_root_01',  status: 'EVENT'    },
-  { ts: '09:12:01.44', action: 'Admin_Login_HK',       principal: 'usr_root_01',  status: 'SUCCESS'  },
-  { ts: '08:55:22.18', action: 'Database_Flush_Req',   principal: 'usr_dev_02',   status: 'REJECTED' },
-]
+import { Download, Eye, EyeOff, AlertTriangle, Loader2 } from 'lucide-react'
+import { useAuditLogs } from '@/lib/hooks'
 
 const STATUS_CFG: Record<string, { cls: string }> = {
-  SUCCESS:  { cls: 'text-success bg-success/10'                       },
-  DENIED:   { cls: 'text-danger bg-danger/10'                         },
-  REJECTED: { cls: 'text-danger bg-danger/10'                         },
-  EVENT:    { cls: 'text-text-muted bg-surface-highest'               },
+  USER_CREATED:          { cls: 'text-success bg-success/10'     },
+  USER_UPDATED:          { cls: 'text-gold bg-gold/10'           },
+  ORDER_STATUS_CHANGED:  { cls: 'text-gold bg-gold/10'           },
+  TRANSACTION_COMPLETED: { cls: 'text-success bg-success/10'     },
+  LOGIN_SUCCESS:         { cls: 'text-text-muted bg-surface-highest' },
+  SUCCESS:               { cls: 'text-success bg-success/10'     },
+  DENIED:                { cls: 'text-danger bg-danger/10'       },
+  REJECTED:              { cls: 'text-danger bg-danger/10'       },
+  EVENT:                 { cls: 'text-text-muted bg-surface-highest' },
 }
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 export default function SecurityPage() {
   const [showKey,  setShowKey]  = useState(false)
   const [twoFa,   setTwoFa]    = useState(true)
+  const { data: auditData, isLoading: auditLoading } = useAuditLogs(1, 20)
 
   return (
     <div className="p-8 min-h-screen bg-surface-lowest">
@@ -192,33 +189,47 @@ export default function SecurityPage() {
                 </button>
               </div>
               <div className="flex-1 overflow-y-auto" style={{ maxHeight: 450 }}>
-                <table className="w-full text-left">
-                  <thead className="sticky top-0 bg-surface-base text-[9px] font-bold text-text-muted uppercase border-b border-surface-highest">
-                    <tr>
-                      <th className="px-6 py-3">Timestamp</th>
-                      <th className="px-6 py-3">Action</th>
-                      <th className="px-6 py-3">Principal</th>
-                      <th className="px-6 py-3 text-right">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="text-xs divide-y divide-surface-highest/30">
-                    {AUDIT_LOGS.map((log, i) => {
-                      const cfg = STATUS_CFG[log.status] ?? STATUS_CFG['EVENT']
-                      return (
-                        <tr key={i} className="hover:bg-surface-low transition-colors">
-                          <td className="px-6 py-4 font-mono text-text-muted">{log.ts}</td>
-                          <td className="px-6 py-4 font-bold">{log.action}</td>
-                          <td className="px-6 py-4 font-mono">{log.principal}</td>
-                          <td className="px-6 py-4 text-right">
-                            <span className={`font-bold px-2 py-0.5 text-[10px] ${cfg.cls}`}>
-                              {log.status}
-                            </span>
+                {auditLoading ? (
+                  <div className="flex justify-center py-12">
+                    <Loader2 size={24} className="text-gold animate-spin" />
+                  </div>
+                ) : (
+                  <table className="w-full text-left">
+                    <thead className="sticky top-0 bg-surface-base text-[9px] font-bold text-text-muted uppercase border-b border-surface-highest">
+                      <tr>
+                        <th className="px-6 py-3">Timestamp</th>
+                        <th className="px-6 py-3">Action</th>
+                        <th className="px-6 py-3">Principal</th>
+                        <th className="px-6 py-3 text-right">Entity</th>
+                      </tr>
+                    </thead>
+                    <tbody className="text-xs divide-y divide-surface-highest/30">
+                      {(auditData?.logs ?? []).length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="px-6 py-8 text-center text-text-muted text-sm italic">
+                            Aucun log d'audit disponible
                           </td>
                         </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
+                      ) : (auditData?.logs ?? []).map((log, i) => {
+                        const cfg = STATUS_CFG[log.action] ?? STATUS_CFG['EVENT']
+                        return (
+                          <tr key={log.id ?? i} className="hover:bg-surface-low transition-colors">
+                            <td className="px-6 py-4 font-mono text-text-muted">
+                              {new Date(log.createdAt).toLocaleTimeString('fr-FR')}
+                            </td>
+                            <td className="px-6 py-4 font-bold">{log.action}</td>
+                            <td className="px-6 py-4 font-mono">{log.user?.username ?? log.userId?.slice(0, 8) ?? '—'}</td>
+                            <td className="px-6 py-4 text-right">
+                              <span className={`font-bold px-2 py-0.5 text-[10px] ${cfg.cls}`}>
+                                {log.entityType ?? 'LOG'}
+                              </span>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                )}
               </div>
             </div>
           </div>

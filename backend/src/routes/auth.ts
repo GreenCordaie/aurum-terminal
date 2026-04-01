@@ -1,6 +1,8 @@
 import { FastifyPluginAsync } from 'fastify'
 import bcrypt from 'bcryptjs'
 import { z } from 'zod'
+import { eq, and, gt } from 'drizzle-orm'
+import { randomUUID } from 'node:crypto'
 import { writeAudit } from '../utils/audit'
 
 const loginSchema = z.object({
@@ -9,6 +11,7 @@ const loginSchema = z.object({
 })
 
 const authRoutes: FastifyPluginAsync = async (server) => {
+  const { users, refreshTokens } = server.schema
 
   // POST /api/auth/login
   server.post('/login', async (request, reply) => {
@@ -17,12 +20,10 @@ const authRoutes: FastifyPluginAsync = async (server) => {
 
     const { username, password } = body.data
 
-    const user = await server.prisma.user.findUnique({
-      where: { username },
-      select: { id: true, username: true, role: true, passwordHash: true, isActive: true },
+    const user = await server.db.query.users.findFirst({
+      where: eq(users.username, username),
     })
 
-    // Réponse identique si user inexistant ou mauvais mdp — anti-énumération
     const valid = user ? await bcrypt.compare(password, user.passwordHash) : false
     if (!user || !valid || !user.isActive) {
       return reply.status(401).send({ message: 'Identifiants incorrects' })
@@ -39,15 +40,18 @@ const authRoutes: FastifyPluginAsync = async (server) => {
       { expiresIn: process.env.JWT_REFRESH_EXPIRES ?? '7d' }
     )
 
-    // Stocker le refresh token en DB
     const expiresAt = new Date()
     expiresAt.setDate(expiresAt.getDate() + 7)
-    await server.prisma.refreshToken.create({
-      data: { token: refreshToken, userId: user.id, expiresAt },
+
+    await server.db.insert(refreshTokens).values({
+      id: randomUUID(), // Assuming text ID, using UUID for new records
+      token: refreshToken,
+      userId: user.id,
+      expiresAt,
     })
 
     await writeAudit({
-      prisma: server.prisma,
+      db: server.db,
       action: 'AUTH_LOGIN',
       userId: user.id,
       ipAddress: request.ip,
@@ -62,6 +66,13 @@ const authRoutes: FastifyPluginAsync = async (server) => {
         path: '/api/auth/refresh',
         maxAge: 60 * 60 * 24 * 7,
       })
+      .setCookie('access_token', accessToken, {
+        httpOnly: false,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        path: '/',
+        maxAge: 15 * 60,
+      })
       .send({ accessToken, user: { id: user.id, username: user.username, role: user.role } })
   })
 
@@ -70,21 +81,20 @@ const authRoutes: FastifyPluginAsync = async (server) => {
     const refreshToken = request.cookies?.refresh_token
     if (!refreshToken) return reply.status(401).send({ message: 'Non autorisé' })
 
-    // Vérifier que le token existe et n'est pas révoqué
-    const stored = await server.prisma.refreshToken.findUnique({
-      where: { token: refreshToken },
-      include: { user: { select: { id: true, username: true, role: true, isActive: true } } },
+    const stored = await server.db.query.refreshTokens.findFirst({
+      where: eq(refreshTokens.token, refreshToken),
+      with: {
+        user: true
+      }
     })
 
     if (!stored || stored.revokedAt || stored.expiresAt < new Date() || !stored.user.isActive) {
       return reply.status(401).send({ message: 'Session expirée' })
     }
 
-    // Rotation : révoquer l'ancien, créer un nouveau
-    await server.prisma.refreshToken.update({
-      where: { id: stored.id },
-      data: { revokedAt: new Date() },
-    })
+    await server.db.update(refreshTokens)
+      .set({ revokedAt: new Date() })
+      .where(eq(refreshTokens.id, stored.id))
 
     const { user } = stored
     const payload = { sub: user.id, username: user.username, role: user.role }
@@ -98,8 +108,12 @@ const authRoutes: FastifyPluginAsync = async (server) => {
 
     const expiresAt = new Date()
     expiresAt.setDate(expiresAt.getDate() + 7)
-    await server.prisma.refreshToken.create({
-      data: { token: newRefreshToken, userId: user.id, expiresAt },
+
+    await server.db.insert(refreshTokens).values({
+      id: randomUUID(),
+      token: newRefreshToken,
+      userId: user.id,
+      expiresAt,
     })
 
     return reply
@@ -110,6 +124,13 @@ const authRoutes: FastifyPluginAsync = async (server) => {
         path: '/api/auth/refresh',
         maxAge: 60 * 60 * 24 * 7,
       })
+      .setCookie('access_token', newAccessToken, {
+        httpOnly: false,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        path: '/',
+        maxAge: 15 * 60,
+      })
       .send({ accessToken: newAccessToken })
   })
 
@@ -117,13 +138,13 @@ const authRoutes: FastifyPluginAsync = async (server) => {
   server.post('/logout', async (request, reply) => {
     const refreshToken = request.cookies?.refresh_token
     if (refreshToken) {
-      await server.prisma.refreshToken.updateMany({
-        where: { token: refreshToken },
-        data: { revokedAt: new Date() },
-      })
+      await server.db.update(refreshTokens)
+        .set({ revokedAt: new Date() })
+        .where(eq(refreshTokens.token, refreshToken))
     }
     return reply
       .clearCookie('refresh_token', { path: '/api/auth/refresh' })
+      .clearCookie('access_token', { path: '/' })
       .send({ message: 'Déconnecté' })
   })
 }

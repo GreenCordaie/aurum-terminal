@@ -15,6 +15,7 @@ interface AuthState {
   setAuth: (user: AuthUser, token: string) => void
   clearAuth: () => void
   isAuthenticated: () => boolean
+  refreshToken: () => Promise<boolean>
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -28,6 +29,25 @@ export const useAuthStore = create<AuthState>()(
       clearAuth: () => set({ user: null, accessToken: null }),
 
       isAuthenticated: () => !!get().accessToken && !!get().user,
+
+      refreshToken: async () => {
+        try {
+          const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001'}/api/auth/refresh`, {
+            method: 'POST',
+            credentials: 'include',
+          })
+          if (!res.ok) {
+            get().clearAuth()
+            return false
+          }
+          const { accessToken } = await res.json()
+          set(state => ({ ...state, accessToken }))
+          return true
+        } catch {
+          get().clearAuth()
+          return false
+        }
+      },
     }),
     {
       name: 'aurum-auth',

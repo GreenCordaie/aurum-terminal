@@ -7,12 +7,12 @@ import { useWallets } from '@/lib/hooks'
 
 // ─── Labels par type de wallet ────────────────────────────────────────────────
 const WALLET_LABELS: Record<string, { name: string; currency: string; identifierLabel: string; gateway: string }> = {
-  ESPECE_USD:    { name: 'Espèce USD',   currency: 'USD',  identifierLabel: 'Caisse',     gateway: 'Cash Gateway'   },
-  ESPECE_EUR:    { name: 'Espèce EUR',   currency: 'EUR',  identifierLabel: 'Caisse',     gateway: 'Cash Gateway'   },
-  ESPECE_CAD:    { name: 'Espèce CAD',   currency: 'CAD',  identifierLabel: 'Caisse',     gateway: 'Cash Gateway'   },
-  EUR_VIREMENT:  { name: 'EUR Virement', currency: 'EUR',  identifierLabel: 'IBAN',       gateway: 'Fiat Gateway'   },
-  REDOTPAY:      { name: 'Redotpay',     currency: 'USDT', identifierLabel: 'ID Compte',  gateway: 'Crypto Gateway' },
-  BINANCE:       { name: 'Binance',      currency: 'USDT', identifierLabel: 'UID',        gateway: 'CEX Gateway'    },
+  ESPECE_USD: { name: 'Espèce USD', currency: 'USD', identifierLabel: 'Caisse', gateway: 'Cash Gateway' },
+  ESPECE_EUR: { name: 'Espèce EUR', currency: 'EUR', identifierLabel: 'Caisse', gateway: 'Cash Gateway' },
+  ESPECE_CAD: { name: 'Espèce CAD', currency: 'CAD', identifierLabel: 'Caisse', gateway: 'Cash Gateway' },
+  EUR_VIREMENT: { name: 'EUR Virement', currency: 'EUR', identifierLabel: 'IBAN', gateway: 'Fiat Gateway' },
+  REDOTPAY: { name: 'Redotpay', currency: 'USDT', identifierLabel: 'ID Compte', gateway: 'Crypto Gateway' },
+  BINANCE: { name: 'Binance', currency: 'USDT', identifierLabel: 'UID', gateway: 'CEX Gateway' },
 }
 
 // ─── Composant carte compte ───────────────────────────────────────────────────
@@ -30,7 +30,7 @@ function AccountCard({
   const inactive = !account.isActive
 
   function copyToClipboard(text: string) {
-    navigator.clipboard.writeText(text).catch(() => {})
+    navigator.clipboard.writeText(text).catch(() => { })
   }
 
   return (
@@ -58,9 +58,8 @@ function AccountCard({
       {/* Header: icon + name + status */}
       <div className="flex justify-between items-start mb-4">
         <div className="flex items-center gap-3">
-          <div className={`w-10 h-10 rounded flex items-center justify-center flex-shrink-0 ${
-            isSelected ? 'bg-gold/10' : 'bg-surface-highest'
-          }`}>
+          <div className={`w-10 h-10 rounded flex items-center justify-center flex-shrink-0 ${isSelected ? 'bg-gold/10' : 'bg-surface-highest'
+            }`}>
             {inactive
               ? <Lock size={18} className="text-text-muted" />
               : <Building2 size={20} className={isSelected ? 'text-gold-dim' : 'text-text-muted'} />
@@ -127,18 +126,18 @@ function AccountCard({
 
 // ─── Inner content ────────────────────────────────────────────────────────────
 function ComptesContent() {
-  const router      = useRouter()
-  const params      = useParams()
+  const router = useRouter()
+  const params = useParams()
   const searchParams = useSearchParams()
 
-  const walletType   = (params.walletType as string)?.toUpperCase()
-  const mode         = searchParams.get('mode') ?? 'achat'
+  const walletType = (params.walletType as string)?.toUpperCase()
+  const mode = searchParams.get('mode') ?? 'achat'
 
-  const walletInfo  = WALLET_LABELS[walletType] ?? { name: walletType, currency: 'DZD', identifierLabel: 'Compte', gateway: 'Gateway' }
+  const walletInfo = WALLET_LABELS[walletType] ?? { name: walletType, currency: 'DZD', identifierLabel: 'Compte', gateway: 'Gateway' }
 
   const { data: walletsData, isLoading } = useWallets()
-  const walletData  = walletsData?.wallets.find(w => w.type === walletType)
-  const accounts    = walletData?.accounts ?? []
+  const walletData = walletsData?.wallets.find(w => w.type === walletType)
+  const accounts = walletData?.accounts ?? []
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
@@ -176,7 +175,7 @@ function ComptesContent() {
         ) : accounts.map(account => (
           <AccountCard
             key={account.id}
-            account={{ ...account, isActive: true }}
+            account={{ ...account, currency: walletData?.currency ?? 'DZD', isActive: true }}
             isSelected={selectedId === account.id}
             identifierLabel={walletInfo.identifierLabel}
             onSelect={() => setSelectedId(account.id)}
@@ -197,7 +196,7 @@ function ComptesContent() {
         <div className="flex items-start gap-3">
           <span className="text-gold mt-0.5 flex-shrink-0">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+              <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
             </svg>
           </span>
           <div>

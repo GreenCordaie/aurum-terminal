@@ -8,18 +8,18 @@ import type { ApiWallet } from '@/lib/hooks'
 
 // ─── Config statique par type ─────────────────────────────────────────────────
 const WALLET_STATIC: Record<string, { label: string; description: string; Icon: React.ElementType }> = {
-  ESPECE_USD:   { label: 'Espèce',     description: 'Liquidités physiques',                Icon: DollarSign },
-  BINANCE:      { label: 'Binance',    description: 'CEX exchange ecosystem',              Icon: Network    },
-  REDOTPAY:     { label: 'Redotpay',   description: 'Crypto debit & global payments',      Icon: Zap        },
-  EUR_VIREMENT: { label: 'EUR',        description: 'Fiat banking & SEPA rails',           Icon: Building2  },
-  ESPECE_EUR:   { label: 'Espèce EUR', description: 'Liquidités physiques en euros',       Icon: Euro       },
-  ESPECE_CAD:   { label: 'Espèce CAD', description: 'Liquidités en dollars canadiens',     Icon: DollarSign },
+  ESPECE_USD: { label: 'Espèce', description: 'Liquidités physiques', Icon: DollarSign },
+  BINANCE: { label: 'Binance', description: 'CEX exchange ecosystem', Icon: Network },
+  REDOTPAY: { label: 'Redotpay', description: 'Crypto debit & global payments', Icon: Zap },
+  EUR_VIREMENT: { label: 'EUR', description: 'Fiat banking & SEPA rails', Icon: Building2 },
+  ESPECE_EUR: { label: 'Espèce EUR', description: 'Liquidités physiques en euros', Icon: Euro },
+  ESPECE_CAD: { label: 'Espèce CAD', description: 'Liquidités en dollars canadiens', Icon: DollarSign },
 }
 
 // ─── Composant carte wallet ───────────────────────────────────────────────────
 function WalletCard({ wallet, onClick }: { wallet: ApiWallet; onClick: () => void }) {
-  const cfg   = WALLET_STATIC[wallet.type] ?? { label: wallet.label, description: '', Icon: Wallet }
-  const Icon  = cfg.Icon
+  const cfg = WALLET_STATIC[wallet.type] ?? { label: wallet.label, description: '', Icon: Wallet }
+  const Icon = cfg.Icon
   const count = wallet.accounts.length
 
   return (
@@ -49,18 +49,18 @@ function WalletCard({ wallet, onClick }: { wallet: ApiWallet; onClick: () => voi
 
 // ─── Inner page (needs Suspense for useSearchParams) ─────────────────────────
 function WalletsContent() {
-  const router       = useRouter()
+  const router = useRouter()
   const searchParams = useSearchParams()
-  const mode         = searchParams.get('mode') ?? 'achat'
+  const mode = searchParams.get('mode') ?? 'achat'
 
   const { data, isLoading } = useWallets()
   const wallets = data?.wallets ?? []
 
   const modeLabels: Record<string, string> = {
-    achat:     'ACHAT',
-    vente:     'VENTE',
+    achat: 'ACHAT',
+    vente: 'VENTE',
     transfert: 'TRANSFERT',
-    espece:    'ESPÈCES',
+    espece: 'ESPÈCES',
   }
 
   return (
@@ -98,7 +98,7 @@ function WalletsContent() {
         <div className="grid grid-cols-2 gap-3">
           {wallets.map(wallet => (
             <WalletCard
-              key={wallet.type}
+              key={wallet.id}
               wallet={wallet}
               onClick={() => router.push(`/mobile/wallets/${wallet.type}/comptes?mode=${mode}`)}
             />

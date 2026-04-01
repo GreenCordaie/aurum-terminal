@@ -1,27 +1,21 @@
 'use client'
 
-import { TrendingUp, TrendingDown, Activity, DollarSign, Eye, EyeOff } from 'lucide-react'
+import { TrendingUp, TrendingDown, Activity, Eye, EyeOff, Loader2, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
-
-const MONTHLY_BARS = [
-  { month: 'AVR', pct: 50, active: false },
-  { month: 'MAI', pct: 67, active: false },
-  { month: 'JUN', pct: 80, active: true  },
-  { month: 'JUL', pct: 33, active: false },
-  { month: 'AOÛ', pct: 50, active: false },
-]
-
-const ACCOUNTS = [
-  { label: 'Binance Exchange',  sub: 'USDT BEP-20',      balance: '88 650.00', currency: 'USDT', change: '+1 204.00', positive: true  },
-  { label: 'EUR Virement',      sub: 'Wise / Revolut',   balance: '45 000.00', currency: 'EUR',  change: 'Stable',    positive: true  },
-  { label: 'Redotpay',          sub: 'USDT BEP-20',      balance: '12 340.00', currency: 'USDT', change: '-320.00',   positive: false },
-  { label: 'Espèces USD',       sub: 'Coffre boutique',  balance: '24 580.00', currency: 'USD',  change: 'Non alloué',positive: true  },
-  { label: 'Espèces EUR',       sub: 'Coffre boutique',  balance: '18 200.00', currency: 'EUR',  change: 'Stable',    positive: true  },
-  { label: 'Espèces CAD',       sub: 'Coffre boutique',  balance: '9 750.00',  currency: 'CAD',  change: '+210.00',   positive: true  },
-]
+import { useRouter } from 'next/navigation'
+import { useAnalytics, useWallets } from '@/lib/hooks'
 
 export default function AnalyticsMobilePage() {
+  const router = useRouter()
   const [masked, setMasked] = useState(false)
+
+  const { data: analytics, isLoading: analyticsLoading } = useAnalytics()
+  const { data: walletsData, isLoading: walletsLoading  } = useWallets()
+
+  const isLoading  = analyticsLoading || walletsLoading
+  const wallets    = walletsData?.wallets ?? []
+  const totalDzd   = wallets.reduce((s, w) => s + w.totalBalanceDzd, 0)
+  const volumeDzd  = analytics?.month.volumeDzd ?? 0
 
   return (
     <div className="px-4 pt-6 pb-4 space-y-6">
@@ -37,101 +31,89 @@ export default function AnalyticsMobilePage() {
         </button>
       </div>
 
-      {/* Bento KPI */}
-      <div className="grid grid-cols-2 gap-3">
-        {/* Large card */}
-        <div className="col-span-2 bg-surface-low rounded-xl p-5">
-          <div className="flex items-center justify-between mb-3">
-            <p className="text-[10px] text-text-muted uppercase tracking-widest font-bold">Volume 24h</p>
-            <Activity size={14} className="text-gold" />
-          </div>
-          <p className="font-mono text-3xl font-bold text-gold tracking-tight">
-            {masked ? '••••••••' : '4 728 500'}
-            <span className="text-lg ml-2 text-text-secondary">DZD</span>
-          </p>
-          <div className="flex items-center gap-1.5 mt-1">
-            <TrendingUp size={11} className="text-success" />
-            <span className="font-mono text-xs text-success font-bold">+12.4%</span>
-            <span className="text-xs text-text-muted">vs hier</span>
-          </div>
-          {/* Mini bar */}
-          <div className="mt-3 h-1.5 bg-surface-highest rounded-full overflow-hidden">
-            <div className="h-full w-3/4 bg-gold-gradient rounded-full" />
-          </div>
+      {isLoading ? (
+        <div className="flex justify-center py-16">
+          <Loader2 size={28} className="text-gold animate-spin" />
         </div>
+      ) : (
+        <>
+          {/* Bento KPI */}
+          <div className="grid grid-cols-2 gap-3">
+            {/* Volume mensuel */}
+            <div className="col-span-2 bg-surface-low rounded-xl p-5">
+              <div className="flex items-center justify-between mb-3">
+                <p className="text-[10px] text-text-muted uppercase tracking-widest font-bold">Volume mensuel</p>
+                <Activity size={14} className="text-gold" />
+              </div>
+              <p className="font-mono text-3xl font-bold text-gold tracking-tight">
+                {masked ? '••••••••' : volumeDzd.toLocaleString('fr-DZ', { maximumFractionDigits: 0 })}
+                <span className="text-lg ml-2 text-text-secondary">DZD</span>
+              </p>
+              <div className="flex items-center gap-1.5 mt-1">
+                <TrendingUp size={11} className="text-success" />
+                <span className="font-mono text-xs text-success font-bold">{analytics?.month.transactions ?? 0} txn</span>
+                <span className="text-xs text-text-muted">ce mois</span>
+              </div>
+              <div className="mt-3 h-1.5 bg-surface-highest rounded-full overflow-hidden">
+                <div className="h-full w-3/4 bg-gold-gradient rounded-full" />
+              </div>
+            </div>
 
-        {/* Assets */}
-        <div className="bg-surface-low rounded-xl p-4">
-          <p className="text-[10px] text-text-muted uppercase tracking-widest font-bold mb-2">Actifs totaux</p>
-          <p className="font-mono text-xl font-bold text-text-primary">
-            {masked ? '••••' : '198.8K'}
-          </p>
-          <p className="text-[10px] text-text-muted font-mono mt-0.5">DZD équiv.</p>
-        </div>
+            {/* Actifs totaux */}
+            <div className="bg-surface-low rounded-xl p-4">
+              <p className="text-[10px] text-text-muted uppercase tracking-widest font-bold mb-2">Actifs totaux</p>
+              <p className="font-mono text-xl font-bold text-text-primary">
+                {masked ? '••••' : totalDzd.toLocaleString('fr-DZ', { maximumFractionDigits: 0 })}
+              </p>
+              <p className="text-[10px] text-text-muted font-mono mt-0.5">DZD équiv.</p>
+            </div>
 
-        {/* Profit */}
-        <div className="bg-surface-low rounded-xl p-4">
-          <p className="text-[10px] text-text-muted uppercase tracking-widest font-bold mb-2">Profit net</p>
-          <div className="flex items-center gap-1.5">
-            <TrendingUp size={13} className="text-success" />
-            <p className="font-mono text-xl font-bold text-success">
-              {masked ? '••••' : '+68 420'}
+            {/* Ordres today */}
+            <div className="bg-surface-low rounded-xl p-4">
+              <p className="text-[10px] text-text-muted uppercase tracking-widest font-bold mb-2">Ordres aujourd'hui</p>
+              <div className="flex items-center gap-1.5">
+                <TrendingUp size={13} className="text-success" />
+                <p className="font-mono text-xl font-bold text-success">
+                  {masked ? '••••' : analytics?.today.ordersCreated ?? 0}
+                </p>
+              </div>
+              <p className="text-[10px] text-text-muted font-mono mt-0.5">
+                {analytics?.today.ordersPending ?? 0} en attente
+              </p>
+            </div>
+          </div>
+
+          {/* Wallets */}
+          <div>
+            <p className="text-[10px] text-text-muted uppercase tracking-widest font-bold mb-3">
+              Comptes &amp; Liquidités
             </p>
+            <div className="space-y-2">
+              {wallets.map(w => (
+                <button key={w.type} onClick={() => router.push('/mobile/wallets')}
+                  className="w-full bg-surface-low rounded-xl p-4 flex items-center gap-3 hover:bg-surface-base active:scale-[0.98] transition-all text-left">
+                  <div className="w-9 h-9 rounded-lg bg-surface-highest flex items-center justify-center flex-shrink-0">
+                    <span className="font-mono text-[10px] font-bold text-gold-dim">{w.currency}</span>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-bold text-text-primary">{w.label}</p>
+                    <p className="font-mono text-[10px] text-text-muted uppercase tracking-wider">
+                      {w.accounts.length} compte{w.accounts.length > 1 ? 's' : ''}
+                    </p>
+                  </div>
+                  <div className="text-right flex-shrink-0">
+                    <p className="font-mono text-sm font-bold text-text-primary">
+                      {masked ? '••••••' : w.totalNative.toLocaleString('fr-DZ', { minimumFractionDigits: 2 })}
+                    </p>
+                    <p className="font-mono text-[10px] text-text-muted">{w.currency}</p>
+                  </div>
+                  <ChevronRight size={14} className="text-text-muted flex-shrink-0 ml-1" />
+                </button>
+              ))}
+            </div>
           </div>
-          <p className="text-[10px] text-text-muted font-mono mt-0.5">DZD aujourd'hui</p>
-        </div>
-      </div>
-
-      {/* Monthly chart */}
-      <div className="bg-surface-low rounded-xl p-5">
-        <div className="flex items-center justify-between mb-5">
-          <p className="text-[10px] text-text-muted uppercase tracking-widest font-bold">Performance mensuelle</p>
-          <span className="text-[10px] text-gold font-bold uppercase tracking-wider">Q3</span>
-        </div>
-        <div className="flex items-end gap-3 h-28">
-          {MONTHLY_BARS.map(b => (
-            <div key={b.month} className="flex-1 flex flex-col items-center gap-2">
-              <div className="w-full flex items-end" style={{ height: '80px' }}>
-                <div
-                  className={`w-full rounded-sm transition-all ${b.active ? 'bg-gold-gradient' : 'bg-surface-highest'}`}
-                  style={{ height: `${b.pct}%` }}
-                />
-              </div>
-              <span className={`text-[9px] uppercase tracking-wider font-bold ${b.active ? 'text-gold' : 'text-text-muted'}`}>
-                {b.month}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Wallets */}
-      <div>
-        <p className="text-[10px] text-text-muted uppercase tracking-widest font-bold mb-3">
-          Comptes &amp; Liquidités
-        </p>
-        <div className="space-y-2">
-          {ACCOUNTS.map(acc => (
-            <div key={acc.label} className="bg-surface-low rounded-xl p-4 flex items-center gap-3 hover:bg-surface-base transition-colors">
-              <div className="w-9 h-9 rounded-lg bg-surface-highest flex items-center justify-center flex-shrink-0">
-                <span className="font-mono text-[10px] font-bold text-gold-dim">{acc.currency}</span>
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-bold text-text-primary">{acc.label}</p>
-                <p className="font-mono text-[10px] text-text-muted uppercase tracking-wider">{acc.sub}</p>
-              </div>
-              <div className="text-right flex-shrink-0">
-                <p className="font-mono text-sm font-bold text-text-primary">
-                  {masked ? '••••••' : acc.balance}
-                </p>
-                <p className={`font-mono text-[10px] ${acc.positive ? 'text-success' : 'text-danger'}`}>
-                  {acc.change}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+        </>
+      )}
 
     </div>
   )

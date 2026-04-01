@@ -1,6 +1,7 @@
 import { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
-import { TransactionType, NetworkType, WalletType } from '@prisma/client'
+import { eq, and, count, gte, desc } from 'drizzle-orm'
+import { randomUUID } from 'node:crypto'
 import { hashFingerprint, generateReference } from '../utils/token'
 import { writeAudit } from '../utils/audit'
 import { calcAmountDzd, decimalToString } from '../utils/decimal'
@@ -8,39 +9,40 @@ import Decimal from 'decimal.js'
 
 // ─── Devise par type de wallet ────────────────────────────────────────────────
 const WALLET_CURRENCY: Record<string, string> = {
-  ESPECE_USD:   'USD',
-  ESPECE_EUR:   'EUR',
-  ESPECE_CAD:   'CAD',
+  ESPECE_USD: 'USD',
+  ESPECE_EUR: 'EUR',
+  ESPECE_CAD: 'CAD',
   EUR_VIREMENT: 'EUR',
-  REDOTPAY:     'USD',
-  BINANCE:      'USDT',
+  REDOTPAY: 'USD',
+  BINANCE: 'USDT',
 }
 
 // ─── Méthode → NetworkType ────────────────────────────────────────────────────
-const METHOD_NETWORK: Partial<Record<string, NetworkType>> = {
+const METHOD_NETWORK: Record<string, any> = {
   INTERNAL: 'INTERNAL',
-  BEP20:    'BEP20',
-  TRC20:    'TRC20',
+  BEP20: 'BEP20',
+  TRC20: 'TRC20',
 }
 
 const submitSchema = z.object({
-  token:       z.string().min(10),
+  token: z.string().min(10),
   fingerprint: z.string().min(10),
-  sessionId:   z.string().min(1),
-  operation:   z.enum(['ACHAT', 'VENTE']),
-  walletType:  z.nativeEnum(WalletType),
-  method:      z.enum(['INTERNAL', 'BEP20', 'TRC20']).optional(),
-  montant:     z.string().regex(/^\d+(\.\d{0,8})?$/, 'Montant invalide'),
+  sessionId: z.string().min(1),
+  operation: z.enum(['ACHAT', 'VENTE']),
+  walletType: z.string(), // Use string to match schema enum via type cast if needed
+  method: z.enum(['INTERNAL', 'BEP20', 'TRC20']).optional(),
+  montant: z.string().regex(/^\d+(\.\d{0,8})?$/, 'Montant invalide'),
   client: z.object({
-    nom:           z.string().min(1),
-    prenom:        z.string().min(1),
-    telephone:     z.string().min(6),
-    iban:          z.string().optional(),
+    nom: z.string().min(1),
+    prenom: z.string().min(1),
+    telephone: z.string().min(6),
+    iban: z.string().optional(),
     adresseWallet: z.string().optional(),
   }),
 })
 
 const workflowRoutes: FastifyPluginAsync = async (server) => {
+  const { transactionTokens, exchangeRates, clients, wallets, accounts, users, transactions, orders } = server.schema
 
   // POST /api/workflow/submit — soumission du wizard client QR
   server.post('/submit', async (request, reply) => {
@@ -52,7 +54,9 @@ const workflowRoutes: FastifyPluginAsync = async (server) => {
     const { token, fingerprint, sessionId, operation, walletType, method, montant, client } = body.data
 
     // 1. Vérifier le token
-    const tokenRecord = await server.prisma.transactionToken.findUnique({ where: { token } })
+    const tokenRecord = await server.db.query.transactionTokens.findFirst({
+      where: eq(transactionTokens.token, token)
+    })
 
     if (!tokenRecord || tokenRecord.status === 'CONSUMED' || tokenRecord.status === 'EXPIRED') {
       return reply.status(404).send({ message: 'Not found' })
@@ -82,40 +86,45 @@ const workflowRoutes: FastifyPluginAsync = async (server) => {
     } else {
       const startOfDay = new Date()
       startOfDay.setHours(0, 0, 0, 0)
+      const dateStr = startOfDay.toISOString().slice(0, 10)
 
-      const rateRow = await server.prisma.exchangeRate.findUnique({
-        where: { currency_validDate: { currency, validDate: startOfDay } },
+      const rateRow = await server.db.query.exchangeRates.findFirst({
+        where: and(eq(exchangeRates.currency, currency), eq(exchangeRates.validDate, dateStr)),
       })
       if (!rateRow) {
         return reply.status(422).send({ message: `Aucun taux disponible pour ${currency} aujourd'hui` })
       }
       rateApplied = new Decimal(
-        operation === 'ACHAT' ? rateRow.sellRate.toString() : rateRow.buyRate.toString()
+        operation === 'ACHAT' ? rateRow.sellRate : rateRow.buyRate
       )
     }
 
     const amountNative = new Decimal(montant)
-    const amountDzd    = calcAmountDzd(amountNative, rateApplied)
+    const amountDzd = calcAmountDzd(amountNative, rateApplied)
 
     // 4. Upsert client par téléphone
     const fullName = `${client.prenom} ${client.nom}`
-    const dbClient = await server.prisma.client.upsert({
-      where:  { phone: client.telephone },
-      update: { fullName },
-      create: { fullName, phone: client.telephone },
-    })
+    const [dbClient] = await server.db.insert(clients)
+      .values({ id: randomUUID(), fullName, phone: client.telephone })
+      .onConflictDoUpdate({
+        target: [clients.phone],
+        set: { fullName }
+      })
+      .returning()
 
-    // 5. Récupérer le compte du wallet (pour lier la transaction)
-    const wallet = await server.prisma.wallet.findUnique({
-      where:   { type: walletType },
-      include: { accounts: { where: { isActive: true }, take: 1 } },
+    // 5. Récupérer le compte du wallet
+    const wallet = await server.db.query.wallets.findFirst({
+      where: eq(wallets.type, walletType as any),
+      with: { accounts: { where: eq(accounts.isActive, true), limit: 1 } },
     })
     const account = wallet?.accounts[0] ?? null
 
-    // 6. createdById — agent qui a généré le token (fallback: premier admin)
+    // 6. createdById
     let createdById = tokenRecord.createdById
     if (!createdById) {
-      const admin = await server.prisma.user.findFirst({ where: { role: 'ADMIN', isActive: true } })
+      const admin = await server.db.query.users.findFirst({
+        where: and(eq(users.role, 'ADMIN'), eq(users.isActive, true))
+      })
       createdById = admin?.id ?? null
     }
     if (!createdById) {
@@ -124,62 +133,59 @@ const workflowRoutes: FastifyPluginAsync = async (server) => {
 
     // 7. Numéro de file d'attente
     const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0)
-    const todayCount = await server.prisma.order.count({ where: { createdAt: { gte: startOfDay } } })
+    const [todayCountResult] = await server.db.select({ count: count() })
+      .from(orders)
+      .where(gte(orders.createdAt, startOfDay))
+    const todayCount = Number(todayCountResult.count)
     const queueNumber = `A-${String(todayCount + 1).padStart(3, '0')}`
 
-    const txRef  = generateReference('TXN')
+    const txRef = generateReference('TXN')
     const ordRef = generateReference('ORD')
-    const txType: TransactionType = operation === 'ACHAT' ? 'ACHAT' : 'VENTE'
+    const txType = operation === 'ACHAT' ? 'ACHAT' : 'VENTE'
     const network = method ? (METHOD_NETWORK[method] ?? null) : null
 
-    // 8. Transaction atomique : créer tx + order + consommer le token
-    await server.prisma.$transaction(async (tx) => {
-      // Créer la transaction financière
-      const newTx = await tx.transaction.create({
-        data: {
-          reference:       txRef,
-          type:            txType,
-          status:          'PENDING',
-          clientId:        dbClient.id,
-          fromAccountId:   operation === 'VENTE' ? (account?.id ?? null) : null,
-          toAccountId:     operation === 'ACHAT' ? (account?.id ?? null) : null,
-          createdById,
-          amountNative:    decimalToString(amountNative),
-          currency,
-          rateApplied:     decimalToString(rateApplied),
-          amountDzd:       decimalToString(amountDzd),
-          amountRemaining: decimalToString(amountDzd),
-          network,
-          recipientAddress: operation === 'VENTE'
-            ? (client.adresseWallet ?? client.iban ?? null)
-            : null,
-        },
-      })
+    // 8. Transaction atomique
+    await server.db.transaction(async (tx) => {
+      const [newTx] = await tx.insert(transactions).values({
+        id: randomUUID(),
+        reference: txRef,
+        type: txType as any,
+        status: 'PENDING',
+        clientId: dbClient.id,
+        fromAccountId: operation === 'VENTE' ? (account?.id ?? null) : null,
+        toAccountId: operation === 'ACHAT' ? (account?.id ?? null) : null,
+        createdById,
+        amountNative: decimalToString(amountNative),
+        currency,
+        rateApplied: decimalToString(rateApplied),
+        amountDzd: decimalToString(amountDzd),
+        amountRemaining: decimalToString(amountDzd),
+        network: network as any,
+        recipientAddress: operation === 'VENTE'
+          ? (client.adresseWallet ?? client.iban ?? null)
+          : null,
+      }).returning()
 
-      // Lier le token à la transaction + consommer
-      await tx.transactionToken.update({
-        where: { token },
-        data:  { status: 'CONSUMED', consumedAt: new Date(), transactionId: newTx.id },
-      })
+      await tx.update(transactionTokens)
+        .set({ status: 'CONSUMED', consumedAt: new Date(), transactionId: newTx.id, updatedAt: new Date() })
+        .where(eq(transactionTokens.token, token))
 
-      // Créer l'ordre de traitement
-      await tx.order.create({
-        data: {
-          reference:    ordRef,
-          status:       'PENDING',
-          transactionId: newTx.id,
-          clientId:     dbClient.id,
-          createdById,
-        },
+      await tx.insert(orders).values({
+        id: randomUUID(),
+        reference: ordRef,
+        status: 'PENDING',
+        transactionId: newTx.id,
+        clientId: dbClient.id,
+        createdById,
       })
     })
 
     await writeAudit({
-      prisma:     server.prisma,
-      action:     'WORKFLOW_SUBMITTED',
+      db: server.db,
+      action: 'WORKFLOW_SUBMITTED',
       entityType: 'Order',
-      ipAddress:  request.ip,
-      payload:    {
+      ipAddress: request.ip,
+      payload: {
         token, txRef, ordRef, queueNumber, operation,
         walletType, currency, montant, clientId: dbClient.id,
       },
@@ -187,7 +193,7 @@ const workflowRoutes: FastifyPluginAsync = async (server) => {
 
     return reply.send({
       queueNumber,
-      orderRef:    ordRef,
+      orderRef: ordRef,
       orderStatus: 'PENDING' as const,
     })
   })

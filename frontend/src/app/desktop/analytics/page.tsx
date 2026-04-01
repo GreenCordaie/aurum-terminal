@@ -1,46 +1,33 @@
 'use client'
 
 import { useState } from 'react'
-import {
-  TrendingUp, TrendingDown, DollarSign, Activity,
-  Users, BarChart2, ArrowUpRight, ArrowDownLeft, Calendar
-} from 'lucide-react'
+import { ArrowUpRight, Calendar, Loader2 } from 'lucide-react'
+import { useAnalytics, useWallets, useFinanceAnalytics } from '@/lib/hooks'
 
-// ─── Mock data ────────────────────────────────────────────────────────────────
-const PERIODS = ['7j', '30j', '3m', '1an'] as const
-type Period = typeof PERIODS[number]
+const CCY_COLORS: Record<string, string> = {
+  USDT: '#F0B90B',
+  USD:  '#3FE397',
+  EUR:  '#FFD166',
+  CAD:  '#FFABAE',
+}
 
-const CURRENCY_BREAKDOWN = [
-  { currency: 'USDT', volume: '2 450 000', pct: 42, color: '#F0B90B' },
-  { currency: 'USD',  volume: '1 120 000', pct: 23, color: '#3FE397' },
-  { currency: 'EUR',  volume: '980 000',   pct: 20, color: '#FFD166' },
-  { currency: 'CAD',  volume: '650 000',   pct: 14, color: '#FFABAE' },
+type PeriodTab = 'today' | 'week' | 'month' | 'custom'
+
+const PERIOD_TABS: { key: PeriodTab; label: string }[] = [
+  { key: 'today', label: "Aujourd'hui" },
+  { key: 'week',  label: 'Semaine' },
+  { key: 'month', label: 'Mois' },
+  { key: 'custom', label: 'Personnalisé' },
 ]
 
-const TOP_CLIENTS = [
-  { name: 'Ali Hassan',    transactions: 28, volume: '1 250 000 DZD', delta: '+12%', positive: true  },
-  { name: 'Sara Dupont',   transactions: 15, volume: '980 000 DZD',   delta: '+3%',  positive: true  },
-  { name: 'Meryem Taleb',  transactions: 12, volume: '720 000 DZD',   delta: '-8%',  positive: false },
-  { name: 'Omar Kaddour',  transactions: 9,  volume: '540 000 DZD',   delta: '+21%', positive: true  },
-  { name: 'Karim Benzara', transactions: 7,  volume: '310 000 DZD',   delta: '-2%',  positive: false },
-]
+function fmtDzd(n: number) {
+  return n.toLocaleString('fr-DZ', { maximumFractionDigits: 0 }) + ' DZD'
+}
 
-// Daily volume bars (mock — last 7 days)
-const DAILY_BARS = [
-  { day: 'Lun', volume: 3200000, profit: 48000 },
-  { day: 'Mar', volume: 4100000, profit: 61500 },
-  { day: 'Mer', volume: 2800000, profit: 42000 },
-  { day: 'Jeu', volume: 5500000, profit: 82500 },
-  { day: 'Ven', volume: 4800000, profit: 72000 },
-  { day: 'Sam', volume: 3900000, profit: 58500 },
-  { day: 'Dim', volume: 4728500, profit: 68420 },
-]
-const MAX_VOL = Math.max(...DAILY_BARS.map(d => d.volume))
-
-// ─── Sub-components ───────────────────────────────────────────────────────────
-function KpiCard({ icon: Icon, label, value, sub, delta, positive }: {
+// ─── KpiCard (existing base preserved) ────────────────────────────────────────
+function KpiCard({ icon: Icon, label, value, sub, delta, positive, loading }: {
   icon: React.ElementType; label: string; value: string
-  sub: string; delta: string; positive: boolean
+  sub: string; delta: string; positive: boolean; loading?: boolean
 }) {
   return (
     <div className="bg-surface-low rounded-xl p-5">
@@ -53,52 +40,46 @@ function KpiCard({ icon: Icon, label, value, sub, delta, positive }: {
         </span>
       </div>
       <p className="text-[10px] text-text-muted uppercase tracking-widest mb-1">{label}</p>
-      <p className="font-mono font-bold text-2xl text-text-primary tracking-tight">{value}</p>
+      {loading
+        ? <div className="h-7 w-24 bg-surface-highest animate-pulse rounded mt-1" />
+        : <p className="font-mono font-bold text-2xl text-text-primary tracking-tight">{value}</p>
+      }
       <p className="text-[10px] text-text-muted mt-1">{sub}</p>
     </div>
   )
 }
 
-function BarChart() {
+// ─── FinanceCard ───────────────────────────────────────────────────────────────
+function FinanceCard({ label, value, sub, colorClass, loading }: {
+  label: string; value: string; sub?: string; colorClass: string; loading?: boolean
+}) {
   return (
-    <div className="flex items-end gap-3 h-40 pt-2">
-      {DAILY_BARS.map((d, i) => {
-        const heightPct = (d.volume / MAX_VOL) * 100
-        const isToday = i === DAILY_BARS.length - 1
-        return (
-          <div key={d.day} className="flex-1 flex flex-col items-center gap-2 group cursor-pointer">
-            <div className="w-full flex flex-col items-center relative" style={{ height: '100%' }}>
-              {/* Tooltip */}
-              <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-surface-highest text-text-primary text-[9px] font-mono px-2 py-1 rounded whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity z-10 pointer-events-none">
-                {(d.profit / 1000).toFixed(0)}k DZD profit
-              </div>
-              <div className="w-full flex-1 flex items-end">
-                <div
-                  className={`w-full rounded-sm transition-all group-hover:brightness-125 ${
-                    isToday ? 'bg-gold-gradient' : 'bg-surface-highest'
-                  }`}
-                  style={{ height: `${heightPct}%` }}
-                />
-              </div>
-            </div>
-            <span className={`text-[9px] uppercase tracking-wider font-medium ${
-              isToday ? 'text-gold' : 'text-text-muted'
-            }`}>{d.day}</span>
-          </div>
-        )
-      })}
+    <div className="bg-surface-low rounded-xl p-5 space-y-2">
+      <p className="text-[10px] text-text-muted uppercase tracking-widest font-bold">{label}</p>
+      {loading
+        ? <div className="h-8 w-32 bg-surface-highest animate-pulse rounded" />
+        : <p className={`font-mono font-bold text-2xl tracking-tight ${colorClass}`}>{value}</p>
+      }
+      {sub && <p className="text-[10px] text-text-muted">{sub}</p>}
     </div>
   )
 }
 
-function DonutChart() {
-  // Simple CSS-based donut using conic-gradient
-  const total = CURRENCY_BREAKDOWN.reduce((s, c) => s + c.pct, 0)
+// ─── DonutChart ────────────────────────────────────────────────────────────────
+function DonutChart({ wallets, loading }: { wallets: { currency: string; totalNative: number }[]; loading: boolean }) {
+  if (loading) {
+    return <div className="w-32 h-32 rounded-full bg-surface-highest animate-pulse" />
+  }
+
+  const total = wallets.reduce((s, w) => s + w.totalNative, 0)
+  if (total === 0) return <p className="text-text-muted text-xs">Aucune donnée</p>
+
   let cumulative = 0
-  const stops = CURRENCY_BREAKDOWN.map(c => {
+  const stops = wallets.map(w => {
+    const pct = (w.totalNative / total) * 100
     const start = cumulative
-    cumulative += c.pct
-    return `${c.color} ${start}% ${cumulative}%`
+    cumulative += pct
+    return `${CCY_COLORS[w.currency] ?? '#848E9C'} ${start.toFixed(1)}% ${cumulative.toFixed(1)}%`
   }).join(', ')
 
   return (
@@ -108,113 +89,216 @@ function DonutChart() {
           className="w-32 h-32 rounded-full"
           style={{ background: `conic-gradient(${stops})` }}
         />
-        {/* Hole */}
         <div className="absolute inset-0 flex items-center justify-center">
           <div className="w-20 h-20 rounded-full bg-surface-low flex items-center justify-center">
             <p className="text-[9px] text-text-muted text-center uppercase tracking-widest leading-tight">
-              Volume<br />24h
+              Total<br />Actifs
             </p>
           </div>
         </div>
       </div>
       <div className="space-y-2.5">
-        {CURRENCY_BREAKDOWN.map(c => (
-          <div key={c.currency} className="flex items-center gap-2.5">
-            <span className="w-2 h-2 rounded-sm flex-shrink-0" style={{ background: c.color }} />
-            <span className="text-xs text-text-secondary font-medium w-12">{c.currency}</span>
-            <span className="font-mono text-xs text-text-muted">{c.volume} DZD</span>
-            <span className="font-mono text-[10px] text-text-muted ml-auto">{c.pct}%</span>
-          </div>
-        ))}
+        {wallets.map(w => {
+          const pct = total > 0 ? ((w.totalNative / total) * 100).toFixed(0) : '0'
+          return (
+            <div key={w.currency} className="flex items-center gap-2.5">
+              <span className="w-2 h-2 rounded-sm flex-shrink-0" style={{ background: CCY_COLORS[w.currency] ?? '#848E9C' }} />
+              <span className="text-xs text-text-secondary font-medium w-12">{w.currency}</span>
+              <span className="font-mono text-xs text-text-muted">
+                {w.totalNative.toLocaleString('fr-DZ', { minimumFractionDigits: 2 })}
+              </span>
+              <span className="font-mono text-[10px] text-text-muted ml-auto">{pct}%</span>
+            </div>
+          )
+        })}
       </div>
     </div>
   )
 }
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
+// ─── Page ──────────────────────────────────────────────────────────────────────
 export default function AnalyticsPage() {
-  const [period, setPeriod] = useState<Period>('7j')
+  const [periodTab, setPeriodTab] = useState<PeriodTab>('month')
+  const [customFrom, setCustomFrom] = useState('')
+  const [customTo, setCustomTo] = useState('')
+
+  const { data: analytics, isLoading: aLoading } = useAnalytics()
+  const { data: walletsData, isLoading: wLoading } = useWallets()
+
+  const finFrom = periodTab === 'custom' ? customFrom || undefined : undefined
+  const finTo   = periodTab === 'custom' ? customTo   || undefined : undefined
+  const { data: finance, isLoading: fLoading } = useFinanceAnalytics(periodTab, finFrom, finTo)
+
+  const wallets = walletsData?.wallets ?? []
+
+  const currencyAgg = wallets.reduce<Record<string, number>>((acc, w) => {
+    acc[w.currency] = (acc[w.currency] ?? 0) + w.totalNative
+    return acc
+  }, {})
+  const walletBreakdown = Object.entries(currencyAgg).map(([currency, totalNative]) => ({ currency, totalNative }))
+
+  const topClientsMap = new Map<string, { name: string; phone: string; txCount: number; volume: number }>()
+  for (const order of analytics?.recentOrders ?? []) {
+    if (!order.client?.fullName) continue
+    const key = order.client.fullName
+    const existing = topClientsMap.get(key)
+    if (existing) {
+      existing.txCount++
+      existing.volume += order.amount
+    } else {
+      topClientsMap.set(key, { name: key, phone: order.client.phone ?? '', txCount: 1, volume: order.amount })
+    }
+  }
+  const topClients = [...topClientsMap.values()].sort((a, b) => b.volume - a.volume).slice(0, 5)
+
+  const benefice = finance?.benefice ?? 0
 
   return (
     <div className="p-6 space-y-6">
 
       {/* Period selector */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-2">
           <Calendar size={14} className="text-text-muted" />
           <span className="text-[10px] text-text-muted uppercase tracking-widest">Période</span>
         </div>
-        <div className="flex gap-1.5">
-          {PERIODS.map(p => (
+        <div className="flex gap-1.5 flex-wrap">
+          {PERIOD_TABS.map(p => (
             <button
-              key={p}
-              onClick={() => setPeriod(p)}
+              key={p.key}
+              onClick={() => setPeriodTab(p.key)}
               className={`px-3 py-1.5 rounded text-[10px] font-bold uppercase tracking-wider transition-colors ${
-                period === p
+                periodTab === p.key
                   ? 'bg-gold-gradient text-[#251A00]'
                   : 'bg-surface-low text-text-muted hover:text-text-primary'
               }`}
             >
-              {p}
+              {p.label}
             </button>
           ))}
         </div>
       </div>
 
-      {/* KPI row */}
-      <div className="grid grid-cols-4 gap-4">
-        <KpiCard icon={Activity}    label="Volume total"     value="4 728 500"     sub="DZD échangés"          delta="+12%" positive={true}  />
-        <KpiCard icon={DollarSign}  label="Profit estimé"    value="68 420 DZD"    sub="Marge nette cumulée"   delta="+8%"  positive={true}  />
-        <KpiCard icon={Users}       label="Clients servis"   value="47"            sub="19 tx aujourd'hui"     delta="+3"   positive={true}  />
-        <KpiCard icon={BarChart2}   label="Tx annulées"      value="3"             sub="2.1% du volume"        delta="-1"   positive={true}  />
+      {/* Custom date range */}
+      {periodTab === 'custom' && (
+        <div className="flex items-center gap-3">
+          <input
+            type="date"
+            value={customFrom}
+            onChange={e => setCustomFrom(e.target.value)}
+            className="bg-surface-low border border-surface-highest text-text-primary text-xs rounded px-3 py-2 font-mono focus:outline-none focus:border-gold"
+          />
+          <span className="text-text-muted text-xs">→</span>
+          <input
+            type="date"
+            value={customTo}
+            onChange={e => setCustomTo(e.target.value)}
+            className="bg-surface-low border border-surface-highest text-text-primary text-xs rounded px-3 py-2 font-mono focus:outline-none focus:border-gold"
+          />
+        </div>
+      )}
+
+      {/* Finance KPI cards — 3 columns */}
+      <div className="grid grid-cols-3 gap-4">
+        <FinanceCard
+          label="Chiffre d'affaires"
+          value={fLoading ? '—' : fmtDzd(finance?.ca ?? 0)}
+          sub="Volume total ordres complétés"
+          colorClass="text-text-primary"
+          loading={fLoading}
+        />
+        <FinanceCard
+          label="Encaissé"
+          value={fLoading ? '—' : fmtDzd(finance?.encaisse ?? 0)}
+          sub="VENTE complétées — DZD reçu"
+          colorClass="text-success"
+          loading={fLoading}
+        />
+        <FinanceCard
+          label="Décaissé"
+          value={fLoading ? '—' : fmtDzd(finance?.decaisse ?? 0)}
+          sub="ACHAT complétés — DZD payé"
+          colorClass="text-danger"
+          loading={fLoading}
+        />
+        <FinanceCard
+          label="Bénéfice net"
+          value={fLoading ? '—' : fmtDzd(benefice)}
+          sub="Encaissé − Décaissé"
+          colorClass={benefice >= 0 ? 'text-gold' : 'text-danger'}
+          loading={fLoading}
+        />
+        <FinanceCard
+          label="Non perçu"
+          value={fLoading ? '—' : fmtDzd(finance?.nonPercu ?? 0)}
+          sub="VENTE en attente de paiement"
+          colorClass="text-warning"
+          loading={fLoading}
+        />
+        <FinanceCard
+          label="À remettre"
+          value={fLoading ? '—' : fmtDzd(finance?.aRemettre ?? 0)}
+          sub="ACHAT en attente — DZD à remettre"
+          colorClass="text-warning"
+          loading={fLoading}
+        />
       </div>
 
-      {/* Charts row */}
-      <div className="grid grid-cols-[1fr_auto] gap-6">
-
-        {/* Volume bar chart */}
-        <div className="bg-surface-low rounded-xl p-5">
-          <div className="flex items-center justify-between mb-5">
-            <div>
-              <h3 className="text-[10px] text-text-muted uppercase tracking-widest mb-0.5">Volume journalier</h3>
-              <p className="font-mono text-xs text-text-muted">DZD · 7 derniers jours</p>
-            </div>
-            <div className="flex items-center gap-3 text-[10px] text-text-muted">
-              <span className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-sm bg-gold inline-block" /> Aujourd'hui
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-sm bg-surface-highest inline-block" /> Historique
-              </span>
-            </div>
-          </div>
-          <BarChart />
+      {/* Quick stats row */}
+      <div className="bg-surface-low rounded-xl px-5 py-4 flex items-center gap-8">
+        <div className="flex items-center gap-2">
+          <span className="text-[10px] text-text-muted uppercase tracking-widest">Total ordres</span>
+          {fLoading
+            ? <div className="h-4 w-10 bg-surface-highest animate-pulse rounded" />
+            : <span className="font-mono font-bold text-sm text-text-primary">{finance?.ordersCount ?? 0}</span>
+          }
         </div>
-
-        {/* Donut */}
-        <div className="bg-surface-low rounded-xl p-5 w-80 flex-shrink-0">
-          <h3 className="text-[10px] text-text-muted uppercase tracking-widest mb-5">Répartition devises</h3>
-          <DonutChart />
+        <div className="w-px h-5 bg-surface-highest" />
+        <div className="flex items-center gap-2">
+          <span className="text-[10px] text-text-muted uppercase tracking-widest">Complétés</span>
+          {fLoading
+            ? <div className="h-4 w-10 bg-surface-highest animate-pulse rounded" />
+            : <span className="font-mono font-bold text-sm text-success">{finance?.completedCount ?? 0}</span>
+          }
         </div>
+        <div className="w-px h-5 bg-surface-highest" />
+        <div className="flex items-center gap-2">
+          <span className="text-[10px] text-text-muted uppercase tracking-widest">En attente</span>
+          {fLoading
+            ? <div className="h-4 w-10 bg-surface-highest animate-pulse rounded" />
+            : <span className="font-mono font-bold text-sm text-warning">{finance?.pendingCount ?? 0}</span>
+          }
+        </div>
+      </div>
+
+      {/* Donut */}
+      <div className="bg-surface-low rounded-xl p-5 w-full">
+        <h3 className="text-[10px] text-text-muted uppercase tracking-widest mb-5">Répartition devises</h3>
+        <DonutChart wallets={walletBreakdown} loading={wLoading} />
       </div>
 
       {/* Top clients table */}
       <div className="bg-surface-low rounded-xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-surface-base">
-          <h3 className="text-[10px] text-text-muted uppercase tracking-widest">Top Clients</h3>
+        <div className="px-5 py-4 border-b border-surface-base flex items-center justify-between">
+          <h3 className="text-[10px] text-text-muted uppercase tracking-widest">Top Clients (transactions récentes)</h3>
+          {aLoading && <Loader2 size={14} className="text-gold animate-spin" />}
         </div>
         <table className="w-full">
           <thead>
             <tr className="bg-surface-base">
-              <th className="px-5 py-2.5 text-left text-[9px] text-text-muted uppercase tracking-wider font-medium">#</th>
-              <th className="px-5 py-2.5 text-left text-[9px] text-text-muted uppercase tracking-wider font-medium">Client</th>
-              <th className="px-5 py-2.5 text-left text-[9px] text-text-muted uppercase tracking-wider font-medium">Transactions</th>
-              <th className="px-5 py-2.5 text-left text-[9px] text-text-muted uppercase tracking-wider font-medium">Volume</th>
-              <th className="px-5 py-2.5 text-left text-[9px] text-text-muted uppercase tracking-wider font-medium">Évolution</th>
+              {['#', 'Client', 'Transactions', 'Volume', 'Devise'].map(h => (
+                <th key={h} className="px-5 py-2.5 text-left text-[9px] text-text-muted uppercase tracking-wider font-medium">{h}</th>
+              ))}
             </tr>
           </thead>
           <tbody>
-            {TOP_CLIENTS.map((c, i) => (
+            {topClients.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-5 py-8 text-center text-text-muted text-sm">
+                  {aLoading ? 'Chargement...' : 'Aucune transaction récente'}
+                </td>
+              </tr>
+            ) : topClients.map((c, i) => (
               <tr key={c.name} className="border-t border-surface-base hover:bg-surface-base transition-colors cursor-pointer">
                 <td className="px-5 py-3">
                   <span className="font-mono text-xs text-text-muted">{String(i + 1).padStart(2, '0')}</span>
@@ -223,27 +307,24 @@ export default function AnalyticsPage() {
                   <div className="flex items-center gap-2.5">
                     <div className="w-7 h-7 rounded-full bg-surface-highest flex items-center justify-center">
                       <span className="text-[10px] font-bold text-gold-dim">
-                        {c.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
+                        {c.name.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase()}
                       </span>
                     </div>
                     <span className="text-xs font-medium text-text-primary">{c.name}</span>
                   </div>
                 </td>
                 <td className="px-5 py-3">
-                  <span className="font-mono text-xs text-text-primary">{c.transactions} tx</span>
+                  <span className="font-mono text-xs text-text-primary">{c.txCount} tx</span>
                 </td>
                 <td className="px-5 py-3">
-                  <span className="font-mono text-xs font-bold text-text-primary">{c.volume}</span>
+                  <span className="font-mono text-xs font-bold text-text-primary">
+                    {c.volume.toLocaleString('fr-DZ', { minimumFractionDigits: 2 })}
+                  </span>
                 </td>
                 <td className="px-5 py-3">
                   <div className="flex items-center gap-1.5">
-                    {c.positive
-                      ? <ArrowUpRight size={12} className="text-success" />
-                      : <TrendingDown size={12} className="text-danger" />
-                    }
-                    <span className={`font-mono text-xs font-bold ${c.positive ? 'text-success' : 'text-danger'}`}>
-                      {c.delta}
-                    </span>
+                    <ArrowUpRight size={12} className="text-success" />
+                    <span className="font-mono text-xs font-bold text-success">Live</span>
                   </div>
                 </td>
               </tr>

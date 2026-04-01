@@ -136,3 +136,42 @@
     background-clip: text;
   }
 }
+/* ─── Print Styles ────────────────────────────────────────────────────────── */
+@media print {
+  body {
+    background: white !important;
+    color: black !important;
+  }
+
+  .print\:hidden {
+    display: none !important;
+  }
+
+  .receipt-container {
+    width: 100% !important;
+    max-width: 80mm !important; /* Largeur standard ticket thermique */
+    margin: 0 auto !important;
+    padding: 10mm !important;
+    color: black !important;
+    font-family: 'Courier New', Courier, monospace !important;
+  }
+
+  .receipt-container * {
+    color: black !important;
+    border-color: #eee !important;
+  }
+
+  .receipt-container .bg-surface-base,
+  .receipt-container .bg-surface-low,
+  .receipt-container .bg-surface-lowest {
+    background: transparent !important;
+    border: 1px solid #eee !important;
+  }
+
+  .receipt-container .text-gold,
+  .receipt-container .text-success,
+  .receipt-container .text-warning {
+    color: black !important;
+    font-weight: bold !important;
+  }
+}
